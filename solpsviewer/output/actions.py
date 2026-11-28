@@ -70,7 +70,8 @@ class TabOutput:
         size = page.SHAPES[shape][1]
         try:
             if size is None:            # as shown: the figure of the tab
-                self.figure.savefig(path, dpi=dpi)
+                with self.plot.printed():
+                    self.figure.savefig(path, dpi=dpi)
                 files = [path]
             else:
                 files = page.save(path, [snap], size, dpi, own=True)
@@ -82,12 +83,13 @@ class TabOutput:
 
     def print_figure(self, path=None, options=None):
         """Save plot (output.printfig): the options dialog and the
-        file dialog unless options and path are given. Returns the path
-        written or None."""
-        q = self._plotted()
-        if q is None:
+        file dialog unless options and path are given; the plot of a run
+        with the colour bars shown only (Plot2D.printed), the grid alone
+        too. Returns the path written or None."""
+        if self.run is None:
             self.status.emit("No plot to save")
             return None
+        q = self._plotted()
         if options is None:
             dlg = printfig.PrintDialog(theme.is_dark(), self)
             if dlg.exec() != QtWidgets.QDialog.Accepted:
@@ -96,8 +98,8 @@ class TabOutput:
         fmt = options["format"]
         if path is None:
             path = self._file("Save plot", re.sub(
-                r"[^A-Za-z0-9_.+-]+", "_", q.label) + "." + fmt,
-                printfig.FILTERS[fmt])
+                r"[^A-Za-z0-9_.+-]+", "_", q.label if q else "grid") + "." +
+                fmt, printfig.FILTERS[fmt])
             if path is None:
                 return None
         path = printfig.with_suffix(path, fmt)
@@ -107,7 +109,8 @@ class TabOutput:
                            == "dark")
             if theme.is_dark() != dark:
                 self.apply_theme()
-            note = printfig.save(self.figure, path, options)
+            with self.plot.printed():
+                note = printfig.save(self.figure, path, options)
         except (OSError, ValueError, RuntimeError) as err:
             self.status.emit("Cannot save the plot: %s" % err)
             return None

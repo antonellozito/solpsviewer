@@ -184,7 +184,7 @@ class WallBox(ColourBox):
     def __init__(self, parent=None):
         super().__init__("Wall plot options", "viridis", ("linear", "log"),
                          parent)
-        self.strip_width = WidthChooser(6.0, STRIP_WIDTHS, "Width of the "
+        self.strip_width = WidthChooser(5.0, STRIP_WIDTHS, "Width of the "
                                         "strip along the wall (pt)")
         self.strip_style = LineStyleChooser("-")
         self.strip_style.setToolTip("Line style of the strip")

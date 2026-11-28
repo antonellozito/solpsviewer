@@ -256,6 +256,7 @@ class TextMixin:
         """Texts, sizes and colours of a LabelStyle; title is the automatic
         title, values expand ${NAME}; header False leaves the global
         header to the page (composer)."""
+        self._label_args = (ls, title, values, header)
         for a in self.label_artists:
             a.remove()
         self.label_artists, self.label_style = [], ls

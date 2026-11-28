@@ -7,6 +7,7 @@ b2plot (data.py); the choices here (colours, levels, resampling for
 streamlines) are presentation only.
 """
 
+from contextlib import contextmanager
 from dataclasses import replace
 
 import numpy as np
@@ -24,6 +25,8 @@ from .fast import FastMixin
 
 TOP = 3.0       # room over a fixed plot: title, header and extra label line
 READOUT = 0.6   # room under a fixed plot for the cursor readout (font sizes)
+GAP, BAR, RIGHT = 1.2, 1.8, 3.7     # colour-bar slots: before the first, the
+#                                     bar, its ticks (font sizes)
 
 
 class Plot2D(ScalarMixin, VectorMixin, LayerMixin, TextMixin, MaskMixin,
@@ -48,6 +51,8 @@ class Plot2D(ScalarMixin, VectorMixin, LayerMixin, TextMixin, MaskMixin,
         self.placeholders = set()   # slots (vax, wax) with their placeholder
         self.overlay_mappable = None
         self.reference = None       # size (inches) the fixed boxes keep
+        self.printing = None        # slots with a bar while written (printed)
+        self._label_args = None     # the last set_labels (printed)
         self.requested = None       # the view last asked for (R, Z box)
         ax_box, cax_box, vax_box, wax_box = self._positions()
         self.ax = fig.add_axes(ax_box)
@@ -92,24 +97,32 @@ class Plot2D(ScalarMixin, VectorMixin, LayerMixin, TextMixin, MaskMixin,
         those of the default size with one line for the header and the
         extra label and all three bar slots, and a line under the axis
         label for the readout of the cursor (the box a little lower, as
-        wide), so that the plot box never moves."""
+        wide), so that the plot box never moves. While printed: only the
+        slots with a bar, side by side."""
         x, y, w, h = self.rect
         pw, ph = np.maximum(self.inches() * 72.0, 1.0)
         fs = 10.0 if self.fixed else 10.0 * self.label_style.size
         top = (TOP * fs if self.fixed else 3.0 * fs + self._top_pts) / ph
         left, bottom = 6.0 * fs / pw, 4.2 * fs / ph
-        gap, bar, right = 1.2 * fs / pw, 1.8 * fs / pw, 3.7 * fs / pw
+        gap, bar, right = GAP * fs / pw, BAR * fs / pw, RIGHT * fs / pw
         wall = bar + right if self.fixed or self.wall_bar else 0.0
         vec = bar + right if self.fixed or self.vector_bar else 0.0
-        aw = max(w - left - gap - bar - right - vec - wall, 0.1 * w)
+        slots = self.printing
+        room = gap + bar + right + vec + wall if slots is None else \
+            gap + len(slots) * (bar + right) if slots else right
+        aw = max(w - left - room, 0.1 * w)
         ah = max(h - bottom - top, 0.1 * h)
         if self.fixed:                  # the box lower, as wide
             room = min(READOUT * fs / ph, ah - 0.1 * h)
             ah, bottom = ah - room, bottom + room
         x0 = x + left + aw + gap
-        return ([x + left, y + bottom, aw, ah], [x0, y + bottom, bar, ah],
-                [x0 + bar + right, y + bottom, bar, ah],
-                [x0 + bar + right + vec, y + bottom, bar, ah])
+        if slots is None:
+            at = [x0, x0 + bar + right, x0 + bar + right + vec]
+        else:                           # empty slots: hidden, anywhere
+            at = [x0 + slots.index(a) * (bar + right) if a in slots else x0
+                  for a in (self.cax, self.vax, self.wax)]
+        return ([x + left, y + bottom, aw, ah],) + tuple(
+            [a, y + bottom, bar, ah] for a in at)
 
     def inches(self):
         """Size of the figure for the boxes: the reference size of a fixed
@@ -123,6 +136,46 @@ class Plot2D(ScalarMixin, VectorMixin, LayerMixin, TextMixin, MaskMixin,
         self.reference = tuple(self.fig.get_size_inches())
         self._place()
 
+    @contextmanager
+    def printed(self):
+        """The plot as it is written to a file: of a fixed plot only the
+        colour bars shown (none to three), side by side right of the plot
+        box, the figure narrower by the room of the empty slots (the box,
+        the texts and the bars keep their size), the labels fitted to it;
+        the plot of the GUI again afterwards."""
+        if not self.fixed:
+            yield
+            return
+        slots = (self.cax, self.vax, self.wax)
+        shown = tuple(a for a, b in zip(slots, (self.cbar, self.vbar,
+                                                self.wbar)) if b is not None)
+        visible = [a.get_visible() for a in slots]
+        size, reference = self.fig.get_size_inches().copy(), self.reference
+        w, h = self.inches()
+        kept = GAP + len(shown) * (BAR + RIGHT) if shown else RIGHT
+        room = (GAP + 3 * (BAR + RIGHT) - kept) * 10.0 / 72.0   # inches
+        scale = max(w - room, 0.1 * w) / w
+        try:
+            self.printing = shown
+            self.reference = (w * scale, h)
+            self.fig.set_size_inches(size[0] * scale, size[1], forward=False)
+            for a in slots:
+                a.set_visible(a in shown)
+            self._relabel()
+            yield
+        finally:
+            self.printing, self.reference = None, reference
+            self.fig.set_size_inches(size, forward=False)
+            for a, v in zip(slots, visible):
+                a.set_visible(v)
+            self._relabel()
+
+    def _relabel(self):
+        """The boxes and the last labels again (fitted to the figure)."""
+        self._place()
+        if self._label_args is not None:
+            self.set_labels(*self._label_args)
+
     def _place(self, *_):
         """Axes and bars to their boxes (labels, wall bar or figure size
         changed), keeping the equal aspect."""
@@ -130,7 +183,10 @@ class Plot2D(ScalarMixin, VectorMixin, LayerMixin, TextMixin, MaskMixin,
         self.cax.set_position(cax_box)
         self.vax.set_position(vax_box)
         self.wax.set_position(wax_box)
-        if not np.allclose(self.ax.get_position().bounds, ax_box):
+        # the box set (as the active one with adjustable data limits),
+        # without applying the aspect to a figure of another size first
+        if not np.allclose(self.ax.get_position(original=True).bounds,
+                           ax_box):
             self.ax.set_position(ax_box)
             self._keep_aspect()
 

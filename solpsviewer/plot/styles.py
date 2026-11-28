@@ -172,7 +172,7 @@ class WallStyle:
     of its columns (species), a line width (points) and style, a colour
     map (reversed or not), a scale and a range (auto: of the values)."""
     columns: tuple = (0,)
-    width: float = 6.0
+    width: float = 5.0
     style: str = "-"
     cmap: str = "viridis"
     reverse: bool = False
