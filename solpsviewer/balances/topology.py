@@ -1,8 +1,9 @@
 """Topology of the B2.5 grid of balance.nc for the balance volumes, from
 balance.nc alone: flux tubes (their cells in the positive poloidal
-direction of B2.5, closed or with two ends), X-points, topological regions
-(core, SOL, PFR), surfaces across a region, the cells of a balance volume
-(built by parallel.py and radial.py) and the slices of its poloidal
+direction of B2.5, whichever way balance.nc lists them: grids listing
+them against it exist; closed or with two ends), X-points, topological
+regions (core, SOL, PFR), surfaces across a region, the cells of a balance
+volume (built by parallel.py and radial.py) and the slices of its poloidal
 extent.
 
 A position on a tube of n cells is the place between two of its cells:
@@ -80,6 +81,13 @@ class Grid:
         self.iface, self.ends = [], []
         self.face_pos = {}                  # separating face -> (tube, pos)
         for t, cells in enumerate(self.tube_cells):
+            # the positive poloidal direction leaves most cells through the
+            # face to the next one, else the tube is listed the other way
+            votes = sum(1 if self.out_plus(f, a) else -1 for f, a in (
+                (pair.get((min(a, b), max(a, b))), a)
+                for a, b in zip(cells[:-1], cells[1:])) if f is not None)
+            if votes < 0:
+                cells = self.tube_cells[t] = cells[::-1].copy()
             n = len(cells)
             self.pos[cells] = np.arange(n)
             inner = [pair.get((min(a, b), max(a, b))) for a, b in
@@ -315,11 +323,15 @@ def surface(grid, f0, region=None):
     """The surface through separating face f0, across the tubes of its
     region (or of region), walking from tube to tube at the far vertex of
     each face (the nearest face of the next tube where the grid is not
-    conformal)."""
+    conformal). The faces of the kind of f0 come first: through an end
+    face of a tube (a target or a wall) the end faces of the other tubes,
+    else the faces between their cells (where a tube has both at a vertex,
+    its first cell a triangle there)."""
     t0, k0 = grid.face_pos[f0]
     region = grid.region[t0] if region is None else region
     if grid.region[t0] != region:
         return None
+    end = bool(grid.guard[f0])
     pos, face = {t0: k0}, {t0: f0}
     chains = []
     for v0 in grid.fv[f0]:
@@ -338,6 +350,7 @@ def surface(grid, f0, region=None):
                             if f in grid.face_pos})
             if not faces:
                 break
+            faces = [f for f in faces if grid.guard[f] == end] or faces
             with_v = [f for f in faces if v in grid.fv[f]]
             if with_v:
                 f = with_v[0]
