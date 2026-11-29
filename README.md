@@ -23,7 +23,8 @@ It clones this repository into `$SOLPSTOP/lib/$HOST_NAME.$COMPILER/solpsviewer`,
 installs the Python modules of [`requirements.txt`](requirements.txt) into the
 local SOLPS-ITER-specific Python installation (`install_python`), or checks
 that another Python has them, and puts `solpsviewer` in the PATH of every
-SOLPS-ITER session. Run it again to update.
+SOLPS-ITER session. Run it again to update. `install_solpsviewer AUG` also
+installs the AUG experimental data library (`pyaug`, into `modules/pyaug`).
 
 ## Run
 

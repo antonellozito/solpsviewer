@@ -27,7 +27,7 @@ from .panels.calculator import CalculatorDialog
 from .panels.quantity import QuantityPanel
 from .plot3d.mode import Mode3D
 from .panels.species import ALL, SUM, chosen_columns, column_names
-from .panels.timebox import BALANCES, PAGES, TRACING
+from .panels.timebox import BALANCES, IMAS, PAGES, TRACING
 from .output.actions import TabOutput
 from .output.movie import MovieFrames
 from .tools import cellfiles, equilibrium, inspect, regions, splits
@@ -36,6 +36,7 @@ from .tools.control import Tools
 from .tools.wallprofile import AREA, WallProfile
 from .balances.picker import BalanceTool
 from .timedata.tracing import RunTracing
+from .imasdata.controller import ImasTab
 
 MASSES = {"massa": "a", "massm": "m", "massi": "i"}   # EIRENE species
 WARNINGS = ("no data found", "not found", "no adas file", "faulty",
@@ -151,6 +152,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
             lambda on: self.tools.open_section("spectrum" if on else None))
         self.balance = BalanceTool(self)
         self.tracing = RunTracing(self)
+        self.imas = ImasTab(self)
         self.tools.bar.changed.connect(
             lambda: self.tools.bar.mode is not None and self.balance.cancel())
         self.commands = PlotCommands(self)
@@ -185,6 +187,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         fl.addWidget(self.time_box)
         fl.addWidget(self.tracing.page.header)
         fl.addWidget(self.balance.page.header)
+        fl.addWidget(self.imas.page.header)
         ll.addWidget(fixed)
         self.left_column = left         # the balance extensions start right
         self.quantity_area = _scrolled(self.quantity)   # of it
@@ -194,6 +197,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         ll.addWidget(self.quantity_area, 1)
         self.quantity.page_slot.addWidget(self.tracing.page)
         self.quantity.page_slot.addWidget(self.balance.page)
+        self.quantity.page_slot.addWidget(self.imas.page)
         self.quantity.show_page(None)
         options = QtWidgets.QWidget()   # the View menu (2D, 3D) over them
         ol = QtWidgets.QVBoxLayout(options)
@@ -292,6 +296,8 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
                                    self.balance.why)
         self.tracing.set_run(run)
         self.time_box.set_tracing(self.tracing.ok(), self.tracing.why)
+        self.imas.set_run(run)
+        self.time_box.set_imas(self.imas.ok(), self.imas.why)
         self._tab = self.time_box.source.currentIndex()
         self._tab_plot = {}             # tab -> the quantity plotted there
         self.show_page()
@@ -468,9 +474,11 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         if page is not None:
             self.tools.open_statistics(False)
         self.quantity.show_page({TRACING: self.tracing.page,
-                                 BALANCES: self.balance.page}.get(page))
+                                 BALANCES: self.balance.page,
+                                 IMAS: self.imas.page}.get(page))
         self.balance.set_shown(page == BALANCES)
         self.tracing.set_shown(page == TRACING)
+        self.imas.set_shown(page == IMAS)
         self.mode3d.set_allowed(page is None)   # Final state, Run movies
 
     def _source_changed(self):
@@ -983,6 +991,9 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         if role == "balance":
             self.balance.deliver_rc(data)
             return
+        if role == "imas":              # a field of the IMAS comparison
+            self.imas.delivered(q, data)
+            return
         if role == "flow":              # ua of the stagnation surface
             self.flow.deliver(q, data, source)
             return
@@ -1185,6 +1196,9 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
             canvas.draw_idle()
 
     def _redraw(self):
+        if self.time_box.page() == IMAS:    # its comparison drawn alone
+            self.imas.draw()
+            return
         self._draw_wall()
         if self.wanted is None:     # the vector or the wall plot alone, both
             self._show_empty()
@@ -1350,6 +1364,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.quantity.mark_groups()
         self.balance.apply_theme()
         self.tracing.apply_theme()
+        self.imas.apply_theme()
         self.mode3d.follow()
         self.canvas.draw_idle()
 

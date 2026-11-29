@@ -36,6 +36,13 @@ tools of that installation (`$SOLPSTOP/lib/python`).
   (9.3), pyvista (0.43), pyvistaqt (0.11) and QtPy (2.3), as installed by
   `install_solpsviewer`.
 - A display that Qt can use (`DISPLAY` on Linux).
+- For the `IMAS` tab only: an IMAS environment (`IMAS_VERSION` and
+  `AL_VERSION`, as `install_imas` of SOLPS-ITER or an IMAS module sets them)
+  and a Python with IMAS-Python (2 or later) and `imas_core`: the Python of
+  solpsviewer when `install_imas` installed them there, else a `python3` of
+  the session's environment or the Python of the IMAS module
+  (`$EBROOTPYTHON`). Without them the tab is greyed out and its tooltip
+  says why.
 
 ## Installation
 
@@ -69,7 +76,22 @@ The script `$SOLPSTOP/scripts/install_solpsviewer` of SOLPS-ITER:
    `$SOLPSTOP/SETUP/setup.csh.$HOST_NAME.$COMPILER.local`; close the
    SOLPS-ITER session and the shell, and open them again.
 
-`install_solpsviewer` again updates solpsviewer and its modules. A B2.5
+Devices given as arguments get their experimental data libraries installed
+alongside, into the local SOLPS-ITER-specific Python installation (needed
+for them):
+
+```
+install_solpsviewer AUG
+```
+
+clones `pyaug` over SSH (`git@gitlab.mpcdf.mpg.de:azito/pyaug.git`: an SSH
+key known to that server is needed) into `modules/pyaug` of the solpsviewer
+clone (a folder this repository ignores), or brings it up to date, and
+installs it with pip without its own dependencies, then its
+`requirements-reduced.txt`. AUG is the only device known so far.
+
+`install_solpsviewer` again updates solpsviewer and its modules (and the
+libraries of the devices given again). A B2.5
 build is not needed to install solpsviewer, only to use it: build B2.5 (with
 the Python graphics) before starting it.
 
@@ -228,6 +250,23 @@ The **fate** table, with a `fort.44` of version 20261126 or later (the absorbed 
 
 Thicker lines separate the groups of rows, cells are coloured by their size (blue sources, orange sinks), `Export` writes the tables as CSV. Nothing is plotted, glows or is outlined until it is clicked: a number of the ionisation table puts the source per volume of its neutrals on the plot (in the total row under a region: all the neutrals in that region only), and so does a row of the balance table: a birth place its source, an `Ionised in` row all the neutrals in its region only, the other rows (sputtered, sinks, residual) none, and so does a number of `Ionised` of the fate table: the source of its birth place; a row of any table also makes its surfaces glow (the faces of a birth place, the EIRENE surfaces of a sputtering or sink row; the gas puff a diamond at the middle of each EIRENE source surface of the element, from `eirene.input.json`); a column of the ionisation table or an `Ionised in` row outlines the whole region (only these: a click on the plot outlines nothing); the cell, row or column clicked is framed in its table; an empty cell or an empty place of the section takes the map away; `Draw region` (highlighted while drawing, a click again cancels) adds a region drawn on the plot as a polygon (the cells whose centres are inside) as one more column of the ionisation table.
 
+### The IMAS tab
+
+The **IMAS** tab, right of `Balances` and only with an IMAS environment and a Python with IMAS-Python (Requirements), compares the run with an IMAS data entry: one written by SOLPS-ITER from another run (`b2mndr_ids_save`, `b2_ual_write.exe`), or by another code. The entries are read by a process of their own, started with that Python (a crash of the access layer stops only that process, and the next read starts it again), as they are stored: Data Dictionary 3 or 4, HDF5 or MDSplus (the MDSplus ones only when the `imas_core` found has the MDSplus backend: checked when the tab starts; else they are listed greyed out, the tooltip saying why).
+
+The header lists the entries found as B2.5 writes them: under `$IMASDIR`, else `$HOME/public/imasdb/<database>/<major version>` (`$DEVICE`, else `solps-iter`), the folders of the other major versions next to it too (`IMASDIR` ends with the version), as `<pulse>/<run>` folders (an HDF5 and an MDSplus entry of one folder in two rows), named by their scenario description (`ids_<pulse><run>.yaml`) when there is one; the entry of the run itself (the last path of its `shotnumber.history`) first. `Folder…` lists the entries of another folder, or adds one entry folder. `Remote…` adds an entry on a server, an IMAS URI read through the UDA backend of IMAS-Core (`imas://host:port/uda?path=...&backend=...`): only when the `imas_core` found has that backend (greyed out otherwise, the tooltip saying why). `Load` reads the entry chosen; the line under it gives its backend, Data Dictionary version, the code that wrote it and its grid: the grid of the run, or another grid (another device: the entries can come from any device, so nothing is compared cell by cell; profiles and scalars only). An entry with several time slices offers them in `Time slice`. The plasma profiles, transport and sources are read from `edge_profiles`, `edge_transport` and `edge_sources`, or from `plasma_profiles`, `plasma_transport` and `plasma_sources` when the entry has only those (Data Dictionary 4 entries of other codes).
+
+Only the quantities both the entry and the run hold are offered (the others are listed in `Entry` with the reason), each compared with what b2plot gives for the run computed as the SOLPS-ITER writer computes the entry's (an entry written from the run itself gives them all equal to the precision of the b2plot channel):
+
+- the plasma (electron density and temperature, ion temperature, Zeff, potential, thermal pressure, ion over electron density), the ions (each charge state of a B2.5 species of the run, matched by element and charge: density, parallel velocity, average square charge, and average charge where the b2pl.exe of the run offers `za`; the density of an element when all its states match), the EIRENE neutrals (atoms and molecules by name: density and temperature; test ions), the radiation (line and recombination, bremsstrahlung, neutral and molecular-ion radiation by species, and the total of the parts both sides have): `ne`, `te`, `ti`, `zeff`, `po`, `pz`, `ni/ne`, `na`, `ua`, `za`, `za2`, `dab2`, `tab2`, `dmb2`, `tmb2`, `dib2`, `tib2`, `b2ra/vol`, `b2br/vol`, `neutrad/vol`, `ionrad/vol`;
+- the fluxes on the faces of `edge_transport`, per projected face area as B2.5 writes them (`Particle fluxes`, `Energy fluxes`, `Momentum fluxes`): the electron particle flux (as B2.5 forms it: the sum of the charge times the ion fluxes less the current over e; not with bundled charge states), the electron and ion energy fluxes, the particle flux of each charge state and of each element, the poloidal flux of parallel momentum of each state, poloidal and radial; the run's from the face arrays b2plot sends (`guiface`: `fna`, `fch`, `fhe`, `fhi`, `fmo`), so they need a b2pl.exe with it (else listed in `Entry`: rebuild with `gmake b25eirene`);
+- the sources of `edge_sources`, per cell volume, of the kinds b2plot gives as the writer does (`Sources: background`, `atomic ionisation`, `molecular ionisation`, `ionisation`, `recombination`, `charge exchange`, `collisional equipartition`: `exne`, `exhe`, `exhi`, `exch`, `exna`, `exmo`, `sheeael`, `shieapl`, `snapapl`, `smomapl`, `sheemel`, `shiempl`, `snapmpl`, `smommpl`, `rsan`, `rsai`, `rsam`, `rran`, `rrai`, `rram`, `rcxn`, `rcxi`, `rcxm`, `shei`; the atomic and molecular ionisation only with EIRENE); the total, prescribed, time-derivative, ohmic, radiation and neutrals kinds are recomputed by the writer, or have no b2plot quantity, and are not compared. The run's sources are those b2plot reads (`b2fplasma`, the start of the last time step), the entry's are recomputed from the final state: on a run that has not converged they differ by what the last step changed;
+- the ion fluxes onto the targets of the `wall` IDS (`Wall fluxes`: incident particle, kinetic and recombination energy flux per real area, outward, from `fna`, `fhm`, `fhp`), only for the states the writer fills with their own species (it fills the n-th ion state with B2.5 species n: right for the first one only; the others are listed in `Entry`).
+
+`Scalars` lists the values of the entry's `summary` and `divertors` IDSs with the run's, computed as B2.5 computes them, in groups: the separatrix at the outer midplane (the two cells of the separatrix face B2.5 takes along the line `rzomp` of `b2.user.parameters`: electron density and temperature, ion temperature, Zeff, ion density, the density of each element), each target (the same at the strike point, the target vertex with psi_N closest to 1; the targets of the entry and of the run taken in their order when both have as many), the power onto each target (convected, recombination of the plasma, currents and the current, over the target faces), the radiated power (outside the separatrix and in the scrape-off layer). The values of the entry the run cannot give as the writer does (the power through the separatrix, the conducted part of the power onto the targets, the neutral, radiated and peak power, the wetted area, the flux expansion, the wall totals) are listed apart, entry only.
+
+`Profiles` works as `Run tracing` → `Profiles`: the quantities are greyed out until a place is chosen in `Along`, then those with a profile there are active (the one chosen kept when the next place has it); it plots the entry and the run of the quantity chosen at that place, on both grids by the same rules, and draws the run's field of that quantity on the main plot (fluxes: the mean of the faces of each cell where the component has an area; wall fluxes: of the faces on the wall) with the place glowing (the cells or faces along it, or the flux surface): along the outer and inner midplanes (the cells crossed, distance from the separatrix positive outwards; for the fluxes the faces between them (radial) or their other faces (poloidal)), next to the targets (the cells or the target faces, distance from the strike point positive towards the scrape-off layer), on the separatrix around the core (radial fluxes, at the normalised poloidal length from the X-point, the high-field side first) and along a flux surface (the cells along the contour of psi_N = rho_p² of each side's flux map inside its grid, `rho_p` chosen, from the inner target to the outer one, or from the X-point by the high-field side for a closed surface: normalised poloidal length, or normalised parallel length with the field of both sides: the entry's from its map (Bp = |grad psi| / (2 pi R), psi in Wb as the Data Dictionary has it) with its vacuum field b0 r0 / R, the run's from `pit`). `Abscissa` chooses the abscissa (the menu under the plot is left out here): rho_p, the default at the midplanes and targets where both know the flux, the entry with an equilibrium IDS (psi on an (R, Z) map with its axis and boundary values; B2.5 writes none of its own: an entry made by SOLPS-ITER alone has no rho_p), the run with `rzpsi.dat`. `Save plot` and `Export…` as in `Run tracing`. `Entry` lists the IDSs of the entry (Data Dictionary, code, time slices, comment), its grid and equilibrium, the quantities compared and those not compared with the reason.
+
 ### The layers panel
 
 The **layers panel** (right), one line per layer (shown, colour with its opacity, width or marker size, line style), shows and styles the structure (its closed parts empty, filled or hatched in a colour of their own; from `structure.dat`, else from `mesh.extra`), the B2.5 grid, the EIRENE grid, the separatrices (the structure, the B2.5 grid and the separatrices are shown at first), the O-point (of `rzpsi.dat`), the X-points (the width of their rings around the axis of the 3D view set in the last menu of their line, active in the 3D view), flux surfaces (from `rzpsi.dat`, at levels of $`\rho_p`$ or of the normalised $`\psi_N = (\psi-\psi_O)/(\psi_S-\psi_O)`$, with the O-point and the primary X-point found from the $`\psi`$ map; drawn only on the B2.5 grid), the midplanes (the segments `RZIMP` and `RZOMP` of `b2.user.parameters`, where they cross the B2.5 grid), the targets (the faces of the target face regions, as B2.5 collects them) and the directions of the field and of the plasma current (`Field directions`): in the hole of the grid around the O-point, a dot (out of the plot) or a cross (into it) for $`B_\phi`$ and $`I_p`$ (positive clockwise seen from above, out of the 2D plot, section “Sign conventions”), an arc arrow for $`B_\theta`$; in the 3D view rings at the O-point with cones along $`I_p`$ and, above it, along $`B_\phi`$, and cones of $`B_\theta`$ on a circle around it in front of the first cut face; the stagnation surface (`Stagnation surf.`, 2D only) of one species (chosen on the line under it, an ion at first), where its parallel velocity `ua` is zero, interpolated between the grid vertices, over the plot of Final state or of the frame of Run movies. The options of a layer (colour, width, style and those on the line under it: the fill of the structure, the levels of the flux surfaces, the species of the stagnation surface) are greyed out while it is not shown. The chords of the run are drawn from the `Chords` section. The trajectories of **traj** (the b2plot command *traj* in the b2plot manual of the SOLPS-ITER manual) are not drawn by the GUI.
@@ -272,7 +311,7 @@ The `Calculator` button opens the derived quantities: an expression of quantitie
 
 Export:
 
-- `Export field`: the plasma or the vector quantity shown (a menu asks which when both are plotted; every species, with the scale factor) with the grid it lives on: the vertices ($`R`$, $`Z`$, $`\psi_N`$), each cell or EIRENE triangle with its vertex numbers, centre, `ix`, `iy` and region (numbers from 1, as in `b2plot`), as a CSV table (one row per cell, with its corners), ASCII text (a vertex and a cell table), netCDF or HDF5 file;
+- `Export field`: the plasma or the vector quantity shown (a menu asks which when both are plotted; every species, with the scale factor) with the grid it lives on: the vertices ($`R`$, $`Z`$, and $`\psi_N`$ when `rzpsi.dat` gives the O-point), each cell or EIRENE triangle with its vertex numbers, centre, `ix`, `iy` and region (numbers from 1, as in `b2plot`), as a CSV table (one row per cell, with its corners), ASCII text (a vertex and a cell table), netCDF or HDF5 file;
 
 - `Page composer`: plots added with `Add to page` keep all their settings and are laid out $`n_x \times n_y`$ on pages (as `page`) with a global header, square, A4 portrait or A4 landscape (as `sq`, `a4p`, `a4l`); `Move up`, `Move down` and `Remove` act on the selected plot; `Print pages` has the options of `Save plot`; a PDF holds all pages, other formats give one file per page.
 
@@ -286,7 +325,8 @@ The GUI talks to `b2pl.exe` with the commands of the section *Data channel to th
   the package folder), `solpsviewer/` (the package: `__main__.py` the start,
   `launch.py` the command line and its checks, `solps.py` the link to the
   SOLPS-ITER installation, `app.py` the main window, then the panels, plots,
-  tools, balances, time data and output), `requirements.txt` (the Python
+  tools, balances, time data, output and `imasdata` (the IMAS tab and its
+  reader process)), `requirements.txt` (the Python
   modules on top of those of SOLPS-ITER), `docs/manual.md` (this manual).
 - What comes from SOLPS-ITER is imported from `solpspy` (`from solpspy.qt
   import ...`, `from solpspy import theme`); nothing of it is copied here.

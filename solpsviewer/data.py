@@ -15,8 +15,9 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from solpspy.b2plot import backend, protocol
-from .model import (MovieFile, MovieVar, PsiMap, TriMesh, make_field,
-                    make_geometry, make_vector)
+from .model import (MovieFile, MovieVar, PsiMap, TriMesh, make_face_field,
+                    make_faces, make_field, make_geometry, make_vector,
+                    set_psin)
 
 MOVIE_FILES = (1, 2)    # b2movies.nc, eirenemovies.nc (not b2tallies.nc)
 CACHE_BYTES = 512 * 2 ** 20     # fields kept (movie frames add up)
@@ -32,7 +33,7 @@ NAMED = {6: "chords: ", 8: "target: "}  # overlay roles sent per name
 class Request:
     ident: int
     kind: str                   # "init", "field", "efield", "vector",
-    name: str                   # "evector", "overlay"
+    name: str                   # "evector", "overlay", "faces", "face"
     ops: tuple = ()
     result: object = None
     console: list = field(default_factory=list)
@@ -184,6 +185,31 @@ class Run:
                                    eirene) + [cmd])
         return self._request(kind, name, text + "\n", ops, source, per)
 
+    def faces(self):
+        """The faces of the grid (model.Faces) or a Request; None when the
+        b2pl.exe of the run has no guifgeom (older than solpsviewer's face
+        comparisons)."""
+        if not self.has("guifgeom"):
+            return None
+        found = self._lookup("faces", "", ())
+        return found if found is not None else self._request(
+            "faces", "", "guifgeom\n")
+
+    def face(self, name):
+        """A face array of the plasma state (model.FaceField: fna, fmo,
+        fne, fhe, fhi, fht, fch, fhj, fhm, fhp, fna_32, fna_52, fhn) or a
+        Request; None without guiface in the b2pl.exe."""
+        if not self.has("guiface"):
+            return None
+        found = self._lookup("face", name, ())
+        return found if found is not None else self._request(
+            "face", name, "'%s' guiface\n" % name)
+
+    def has(self, command):
+        """Whether the b2pl.exe of the run has the b2plot command."""
+        return any(command == n.strip() for cat, entries in self.catalog
+                   if cat == "Matrix functions" for n, _, _ in entries)
+
     def vector(self, first, second, eirene=False, ops=(), source=None,
                per=()):
         """Vector from two quantities (poloidal and radial for B2.5,
@@ -262,7 +288,7 @@ class Run:
                 self._segments.extend(np.hstack((pts[:-1], pts[1:])))
             return None
         if op not in (1, 2, 3, 4, 5, 70, 71, 72, 73, 74, 75, 77, 78, 79,
-                      80):
+                      80, 81, 82):
             return None
         m = protocol.decode(op, payload)
         if op == OP["RUNINFO"]:
@@ -289,7 +315,8 @@ class Run:
             self.psimap = PsiMap(np.asarray(m.r, float),
                                  np.asarray(m.z, float), psin,
                                  (m.ro, m.zo), (m.rs, m.zs))
-        elif op in (OP["FIELD"], OP["VECTOR"]):
+        elif op in (OP["FIELD"], OP["VECTOR"], OP["FACEGEOM"],
+                    OP["FACEFIELD"]):
             self._result = m
         elif op == OP["LEVELS"]:
             self._levels = np.asarray(m.lev, float)
@@ -321,8 +348,16 @@ class Run:
                 and m.op == OP["VECTOR"]:
             req.result = make_vector(req.name, m, req.ops)
             req.result.source = req.source
+        elif req.kind == "faces" and m is not None and \
+                m.op == OP["FACEGEOM"]:
+            req.result = make_faces(m)
+        elif req.kind == "face" and m is not None and \
+                m.op == OP["FACEFIELD"]:
+            req.result = make_face_field(m)
         elif req.kind == "init":
             req.result = self.geometry
+            if self.geometry is not None:
+                set_psin(self.geometry, self.psimap)
             if self.trimesh is None:
                 self._no_eirene()
         if req.result is not None and req.kind != "init":

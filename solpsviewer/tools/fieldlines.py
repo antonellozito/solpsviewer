@@ -42,11 +42,11 @@ class BField:
         self.xs, self.ys = np.linspace(x0, x1, nx), np.linspace(y0, y1, ny)
         X, Y = np.meshgrid(self.xs, self.ys)
         it = np.asarray(g.finder(X.ravel(), Y.ravel()))
-        psin = getattr(g, "psin", None)
-        own = psin is not None and len(psin) == len(g.vx) and \
-            np.isfinite(psin).all()
+        psi = getattr(g, "psi", None)     # any affine form of the flux
+        own = psi is not None and len(psi) == len(g.vx) and \
+            np.isfinite(psi).all()
         vals = _barycentric(g.vx, g.triangles, it, X.ravel(), Y.ravel(),
-                            nodes + ([np.asarray(psin, float)] if own else []))
+                            nodes + ([np.asarray(psi, float)] if own else []))
         self.f = [v.reshape(X.shape) for v in vals[:3]]
         self.dx = self.xs[1] - self.xs[0]
         self.dy = self.ys[1] - self.ys[0]

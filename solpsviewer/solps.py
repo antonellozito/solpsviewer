@@ -23,9 +23,9 @@ SOLPSPY = ("qt.py", "theme.py", "scaling.py", "requirements.py",
 # one of them was built from an older B2.5. A command solpsviewer starts to
 # use goes here.
 NEEDED = ("guigeom", "guifield", "guiefld", "guivect", "guievect", "guiclv",
-          "guieclv", "guimvinf", "guiwfld", "guitraj", "mvframe", "mvframev",
-          "mvfrstd", "mvfrstep", "samju", "npec", "chmf", "ewsurf", "wradel",
-          "wradsrc", "wradreg", "wrad3d", "wthget", "wthset", "csaw")
+          "guieclv", "guimvinf", "guiwfld", "mvframe", "mvframev", "mvfrstd",
+          "mvfrstep", "samju", "npec", "chmf", "ewsurf", "wradel", "wradsrc",
+          "wradreg", "wrad3d", "wthget", "wthset", "csaw")
 
 # The Python modules solpsviewer needs on top of those of the SOLPS-ITER
 # Python tools (requirements.REQUIRED of lib/python), one "name>=minimum"

@@ -26,9 +26,11 @@ TABS = (("Final state", "The final state of the run (b2fstate)"),
         ("Run movies", "The movie frames of the run: b2movies.nc and "
          "eirenemovies.nc of the run directory"),
         ("Balances", "Parallel and radial balances of volumes picked on "
-         "the plot, from balance.nc (the final state shown)"))
-TRACING, MOVIES, BALANCES = 1, 2, 3     # indices of the tabs
-PAGES = (TRACING, BALANCES)         # tabs with a page of their own
+         "the plot, from balance.nc (the final state shown)"),
+        ("IMAS", "The run against an IMAS data entry (of IMASDIR or a "
+         "folder, possibly of another device): scalars and profiles"))
+TRACING, MOVIES, BALANCES, IMAS = 1, 2, 3, 4    # indices of the tabs
+PAGES = (TRACING, BALANCES, IMAS)   # tabs with a page of their own
 
 
 class FrameBox(QtWidgets.QWidget):
@@ -525,8 +527,8 @@ class TimeBox(FrameBox):
         return self.source.currentIndex() == TRACING
 
     def page(self):
-        """The tab with a page of its own shown (TRACING, BALANCES), or
-        None."""
+        """The tab with a page of its own shown (TRACING, BALANCES, IMAS),
+        or None."""
         i = self.source.currentIndex()
         return i if i in PAGES else None
 
@@ -543,6 +545,13 @@ class TimeBox(FrameBox):
         self.source.setTabEnabled(TRACING, ok)
         self.source.setTabToolTip(TRACING, TABS[TRACING][1] if ok else
                                   "No run tracing: " + why)
+
+    def set_imas(self, ok, why=""):
+        """The IMAS tab only with an IMAS environment and a Python with
+        IMAS-Python (else why not in its tooltip)."""
+        self.source.setTabEnabled(IMAS, ok)
+        self.source.setTabToolTip(IMAS, TABS[IMAS][1] if ok else
+                                  "No IMAS: " + why)
 
     def final(self):
         """The final state of the run can be shown."""

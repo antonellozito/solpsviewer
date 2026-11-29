@@ -13,7 +13,7 @@ import numpy as np
 class Geometry:
     """B2.5 grid as plotted by b2plot (cells with a region number)."""
     vx: np.ndarray              # (nVx, 2) vertex coordinates
-    psin: np.ndarray            # normalised psi at the vertices or None
+    psi: np.ndarray             # the vertex flux as b2plot sends it or None
     cells: np.ndarray           # (ncell,) cell numbers iCv, 1-based
     polygons: list              # ncell arrays (nv, 2)
     centres: np.ndarray         # (ncell, 2)
@@ -26,6 +26,7 @@ class Geometry:
     tri_cell: np.ndarray        # (ntri,) row of the cell of each triangle
     visible: np.ndarray = None  # cells with an area (not degenerate guards)
     corners: list = None        # ncell arrays of vertex rows (0-based)
+    psin: np.ndarray = None     # psi_N at the vertices (set_psin) or None
 
     @property
     def bbox(self):
@@ -73,9 +74,9 @@ class PsiMap:
     opoint: tuple
     spoint: tuple               # point that defines psiN = 1
 
-    def rhop(self, r, z):
-        """rho poloidal, sqrt(psiN), at (r, z) by bilinear interpolation
-        of the map; NaN outside the box or where psiN < 0."""
+    def values(self, r, z):
+        """psiN at (r, z) by bilinear interpolation of the map; NaN
+        outside the box."""
         r, z = np.asarray(r, float), np.asarray(z, float)
         out = np.full(np.broadcast(r, z).shape, np.nan)
         i = np.searchsorted(self.r, r) - 1
@@ -83,15 +84,63 @@ class PsiMap:
         ok = (i >= 0) & (i < len(self.r) - 1) & (j >= 0) & \
             (j < len(self.z) - 1)
         if not np.any(ok):
-            return out if out.shape else float(out)
+            return out
         i, j = np.where(ok, i, 0), np.where(ok, j, 0)
         u = (r - self.r[i]) / (self.r[i + 1] - self.r[i])
         v = (z - self.z[j]) / (self.z[j + 1] - self.z[j])
         p = self.psin
         f = ((1 - u) * (1 - v) * p[j, i] + u * (1 - v) * p[j, i + 1] +
              (1 - u) * v * p[j + 1, i] + u * v * p[j + 1, i + 1])
-        out = np.where(ok & (f >= 0), np.sqrt(np.abs(f)), np.nan)
+        return np.where(ok, f, np.nan)
+
+    def rhop(self, r, z):
+        """rho poloidal, sqrt(psiN), at (r, z) by bilinear interpolation
+        of the map; NaN outside the box or where psiN < 0."""
+        f = self.values(r, z)
+        out = np.where(f >= 0, np.sqrt(np.abs(f)), np.nan)
         return out if out.shape else float(out)
+
+
+@dataclass
+class Faces:
+    """The faces of the B2.5 grid (guifgeom): vertices (rows of
+    Geometry.vx), cells (B2.5 numbers iCv, 0: none), area, the projected
+    area factors of the poloidal and radial components (fcQalf), label."""
+    vx: np.ndarray              # (nFc, 2)
+    cells: np.ndarray           # (nFc, 2)
+    area: np.ndarray
+    qalf: np.ndarray            # (nFc, 2)
+    label: np.ndarray
+
+    def density(self, flux):
+        """Flux (nFc, 2) through the faces per projected area, as B2.5
+        writes its fluxes (divide_by_area): 0 where the factor is 0."""
+        a = self.area[:, None] * self.qalf
+        return np.where(a != 0, np.asarray(flux, float) /
+                        np.where(a != 0, a, 1.0), 0.0)
+
+
+@dataclass
+class FaceField:
+    """A face array of the plasma state (guiface): values (ncol, nFc, 2),
+    the flux through each face (both components), not per area."""
+    name: str
+    columns: list
+    values: np.ndarray
+
+
+def make_faces(m):
+    return Faces(np.column_stack((m.vx1, m.vx2)).astype(int) - 1,
+                 np.column_stack((m.cv1, m.cv2)).astype(int),
+                 np.asarray(m.area, float),
+                 np.column_stack((m.qalf0, m.qalf1)).astype(float),
+                 np.asarray(m.label, int))
+
+
+def make_face_field(m):
+    v = np.asarray(m.values, float).reshape(m.ncol, 2, m.nFc)
+    return FaceField(m.fields["name"], [c.strip() for c in m.columns],
+                     np.transpose(v, (0, 2, 1)))
 
 
 @dataclass
@@ -202,13 +251,53 @@ def make_geometry(m):
                      for p in polygons])
     visible = (np.asarray(m.nv) >= 3) & (area > 1e-12 * span ** 2)
     return Geometry(
-        vx=vx, psin=np.asarray(m.psin, float) if m.haspsi else None,
+        vx=vx, psi=np.asarray(m.psin, float) if m.haspsi else None,
         cells=np.asarray(m.cells), polygons=polygons,
         centres=np.column_stack((m.cx, m.cy)).astype(float),
         region=np.asarray(m.reg), ix=np.asarray(m.ix), iy=np.asarray(m.iy),
         xpoints=np.asarray(m.xpt, float).reshape(-1, 2),
         classical=bool(m.isClassicalGrid), triangles=vlist[pos],
         tri_cell=cell, visible=visible, corners=np.split(vlist, offsets))
+
+
+MAP_FIT = 0.02                  # psi_N: the map belongs to the grid
+
+
+def set_psin(geometry, psimap):
+    """geometry.psin, psi_N = (psi - psi_O) / (psi_S - psi_O) at the
+    vertices, from the flux b2plot sends and the map of rzpsi.dat (None
+    without the map or when it does not fit the grid). b2plot sends the
+    vertex flux over the flux of the separatrix: psi_N only where psi is 0
+    on the magnetic axis, and on some grids with the sign of the flux
+    surfaces opposite to that of the vertices. The flux of rzpsi.dat is
+    the vertex flux up to its sign and an offset, so psi_N is the affine
+    function of the sent values that is 1 at the separatrix point of the
+    map (a vertex of the grid) and closest to the map at the vertices.
+    Without the vertex flux: the map at the vertices."""
+    geometry.psin = None
+    if psimap is None:
+        return
+    vx = geometry.vx
+    n = psimap.values(vx[:, 0], vx[:, 1])
+    q = geometry.psi
+    if q is None:
+        geometry.psin = n if np.isfinite(n).any() else None
+        return
+    ok = np.isfinite(n) & np.isfinite(q)
+    if ok.sum() < max(3, ok.size // 2):
+        return
+    span = np.ptp(vx, axis=0).max() or 1.0
+    d = np.hypot(vx[:, 0] - psimap.spoint[0], vx[:, 1] - psimap.spoint[1])
+    k = int(np.argmin(d))
+    if d[k] <= 1e-6 * span and np.isfinite(q[k]):
+        x = q[ok] - q[k]
+        a = float(np.dot(x, n[ok] - 1.0) / (np.dot(x, x) or 1.0))
+        psin = 1.0 + a * (q - q[k])
+    else:
+        a, b = np.polyfit(q[ok], n[ok], 1)
+        psin = a * q + b
+    if np.max(np.abs(psin[ok] - n[ok])) <= MAP_FIT:
+        geometry.psin = psin
 
 
 LOCATIONS = {1: "cells", 2: "triangles", 3: "wall"}

@@ -328,7 +328,9 @@ class MainWindow(QtWidgets.QMainWindow):
         per = q.per if role not in ("balance", "species", "eqdata",
                                     "tools", "spectrum") else ()
         label = " '%s' glbl" % q.description.replace("'", "")
-        if q.source in ("vector", "evector"):
+        if q.source == "faces":         # the faces, or a face array
+            res = self.run.faces() if not q.name else self.run.face(q.name)
+        elif q.source in ("vector", "evector"):
             res = self.run.vector(q.poloidal, q.radial,
                                   eirene=q.source == "evector", ops=ops,
                                   source=source,
@@ -341,7 +343,8 @@ class MainWindow(QtWidgets.QMainWindow):
         if isinstance(res, data.Request):
             self.waiting.setdefault(res.ident, []).append((self.tab2d, want))
             if role not in ("prefetch", "species", "tools", "eqdata",
-                            "balance", "frames", "allspecies", "spectrum"):
+                            "balance", "frames", "allspecies", "spectrum",
+                            "imas"):
                 self._status("Loading %s\u2026" % q.label)
         else:
             self.tab2d.deliver(want, res)
@@ -525,6 +528,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def closeEvent(self, event):
         self._timer.stop()
+        self.tab2d.imas.close()         # its reader process
         self.stop_run()
         if self.record is not None:
             self.record.close()
