@@ -34,10 +34,9 @@ def _names(*words):
 def _single_null(upper):
     w, e = ("outer", "inner") if upper else ("inner", "outer")
     W, E = w.capitalize(), e.capitalize()
-    tw, te = ("OU", "IU") if upper else ("IL", "OL")    # the targets
     return (_names("Core", "SOL", W + " divertor", E + " divertor"),
-            _names(tw + " target", "Entrance to %s divertor" % w,
-                   "Entrance to %s divertor" % e, te + " target",
+            _names(W + " target", "Entrance to %s divertor" % w,
+                   "Entrance to %s divertor" % e, E + " target",
                    "Connection between core sides",
                    "Connection between divertor sides",
                    W + " PFR wall boundary", "Core boundary",
@@ -48,14 +47,14 @@ def _single_null(upper):
 
 
 def _double_null(ddn):
-    face = _names("IL target",
+    face = _names("Lower inner target",
                   "Entrance to lower inner divertor",
                   "Entrance to upper inner divertor",
-                  "IU target",
-                  "OU target",
+                  "Upper inner target",
+                  "Upper outer target",
                   "Entrance to upper outer divertor",
                   "Entrance to lower outer divertor",
-                  "OL target",
+                  "Lower outer target",
                   "Connection between lower inner and lower outer core",
                   "Connection between upper inner and upper outer PFR",
                   "Connection between upper outer and upper inner core",

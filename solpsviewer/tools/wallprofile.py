@@ -155,11 +155,39 @@ def target_names(run):
     return names
 
 
+SIDE = {"I": "inner", "O": "outer", "L": "lower", "U": "upper"}
+
+
+def two_divertors(names):
+    """Targets below and above the O-point among the names of
+    target_names: an upper and a lower divertor."""
+    heads = {n.split(" ")[0] for n in names.values()}
+    return {"L", "U"} <= {h[1] for h in heads if len(h) == 2}
+
+
+def target_label(code, two, short=False):
+    """The name of a target of target_names (IL, OU 2, ...): Lower inner
+    target with two divertors, else Inner target; short (small plots)
+    LIT, else IT; its number after it; a layer number as Target 3 (short:
+    3)."""
+    head, _, num = code.partition(" ")
+    if len(head) != 2 or head[0] not in "IO" or head[1] not in "LU":
+        return code if short else "Target " + code
+    if short:
+        name = (head[1] if two else "") + head[0] + "T"
+    else:
+        name = (SIDE[head[1]] + " " if two else "") + SIDE[head[0]] + \
+            " target"
+        name = name[:1].upper() + name[1:]
+    return name + (" " + num if num else "")
+
+
 def target_spans(run, seg):
     """[(start, end, name)] along the wall of the elements seg on each
-    target (its name of target_names), one per piece of the wall."""
+    target (its short name: LIT, IT, ...), one per piece of the wall."""
     seg = np.asarray(seg, float).reshape(-1, 4)
     names = target_names(run)
+    two = two_divertors(names)
     if not len(seg) or not names:
         return []
     x, _ = along(seg)
@@ -176,7 +204,8 @@ def target_spans(run, seg):
         for p in np.split(on, np.flatnonzero(np.diff(on) > 1) + 1):
             if len(p):
                 out.append((float(x[p[0]] - half[p[0]]),
-                            float(x[p[-1]] + half[p[-1]]), name))
+                            float(x[p[-1]] + half[p[-1]]),
+                            target_label(name, two, short=True)))
     return out
 
 

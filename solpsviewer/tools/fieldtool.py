@@ -29,7 +29,7 @@ def _end(line, k, way):
         return "%s: more than %.0f m" % (way, line.lengths[k])
     name = line.names[k]
     return "%s: %.2f m to %s (%.2f toroidal turns)" % (
-        way, line.lengths[k], "the %s target" % name if name else
+        way, line.lengths[k], "the " + name[:1].lower() + name[1:] if name else
         "the edge of the grid", line.turns(k))
 
 

@@ -18,8 +18,8 @@ GROUPS = ("Plasma state", "Plasma fluxes", "Neutrals state",
           "Integrated quantities")
 # the places always on the plot with their names (anywhere else in the
 # grid: "plasma", no name)
-PLACES = {"omp": "Outer midplane separatrix", "target_w": "{W} target",
-          "target_e": "{E} target", "wall": "Wall boundary",
+PLACES = {"omp": "Outer midplane separatrix", "target_w": "{W}",
+          "target_e": "{E}", "wall": "Wall boundary",
           "pfr": "Private flux region boundary"}
 SHOWN = tuple(PLACES)
 # ends of the names at a target: separatrix, maximum, integral
@@ -69,7 +69,7 @@ def items(b2t, place):
                             "outer midplane separatrix", "omp", True)
     elif place in TARGETS:
         sep, top, total = TARGETS[place]
-        where = "{%s} target" % place[-1]
+        where = "{%s}" % place[-1]
         for k in STATE + NEUTRALS:
             out += item(((k + sep, "Separatrix"), (k + top, "Maximum")),
                         GROUPS[2] if k in NEUTRALS else GROUPS[0], where,

@@ -12,6 +12,7 @@ from solpspy.qt import QtWidgets, Qt
 from ..panels.species import chosen_columns, column_names
 from ..tools import cellfiles, chordplots, inspect, measure
 from ..tools.sections import LOOK
+from ..tools.wallprofile import target_names, two_divertors
 from . import b2time, plots, traces
 from .b2time import AREA_TEXT, B2Time
 from .chords import AMU, GROUPS as CHORD_GROUPS, TRIANGLES, ChordFile, \
@@ -113,7 +114,8 @@ class RunTracing:
                 if name == B2TIME:
                     self.b2time = B2Time(path)
                     self.b2time.set_geometry(
-                        run.geometry, cellfiles.midplane_points(run.rundir))
+                        run.geometry, cellfiles.midplane_points(run.rundir),
+                        two_divertors(target_names(run)))
                     continue
                 if name == TALLIES:
                     self.tallies = Tallies(path)

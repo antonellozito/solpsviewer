@@ -336,9 +336,11 @@ def trace(bf, r0, z0, bpol_clockwise, run=None):
 
 def end_name(run, end, tol=0.02):
     """Name of the target nearest to an end of a field line (within tol
-    times the size of the grid; IL, OL, IU, OU), else None."""
-    from .wallprofile import target_names
+    times the size of the grid: Lower inner target with two divertors,
+    else Inner target, ...), else None."""
+    from .wallprofile import target_label, target_names, two_divertors
     best, name, names = None, None, target_names(run)
+    two = two_divertors(names)
     size = max(np.ptp(run.geometry.vx, axis=0))
     for key, seg in run.layers.items():
         if not key.startswith("target: ") or seg is None or not len(seg):
@@ -351,7 +353,8 @@ def end_name(run, end, tol=0.02):
         dist = np.hypot(a[:, 0] + t * d[:, 0] - end[0],
                         a[:, 1] + t * d[:, 1] - end[1]).min()
         if dist < tol * size and (best is None or dist < best):
-            best, name = dist, names.get(key, key[len("target: "):])
+            best, name = dist, target_label(
+                names.get(key, key[len("target: "):]), two)
     return name
 
 

@@ -9,22 +9,23 @@ import re
 
 import numpy as np
 
+from ..tools.wallprofile import target_label
 from .files import B2TIME, Item, NcFile, summed, unit
 
 # profiles by the letter after 3d: group, place, distance from the
 # separatrix, cells of the values
 PROFILES = {"a": ("Outer midplane", "mid_a", "dsa", "cvlista"),
             "i": ("Inner midplane", "mid_i", "dsi", "cvlisti"),
-            "l": ("{W} target", "target_w", "dsl", "cvlistl"),
-            "r": ("{E} target", "target_e", "dsr", "cvlistr")}
+            "l": ("{W}", "target_w", "dsl", "cvlistl"),
+            "r": ("{E}", "target_e", "dsr", "cvlistr")}
 # the midplane places and their sampling segments of b2.user.parameters
 # (rzomp, rzimp: cellfiles.midplane_points)
 MIDPLANE_SEGMENT = {"mid_a": "outer", "mid_i": "inner"}
 SPECIES = ("ns", "natm", "nmol")
 PLACES = {"mid_a": "the outer midplane", "mid_i": "the inner midplane",
-          "target_w": "the {w} target", "target_e": "the {e} target"}
+          "target_w": "the {w}", "target_e": "the {e}"}
 NAMES = {"mid_a": "Outer midplane", "mid_i": "Inner midplane",
-         "target_w": "{W} target", "target_e": "{E} target"}
+         "target_w": "{W}", "target_e": "{E}"}
 SHOWN = tuple(NAMES)                # the places on the plot, named
 # the categories of the profiles by the name before 3d, in order; left
 # out: the atom and molecule densities of B2.5 (an, mn: those of EIRENE
@@ -98,17 +99,19 @@ class B2Time(NcFile):
         super().__init__(path)
         self.times = self.array(self.nc["timesa"])
         self.sides = ("Western", "Eastern")     # inner, outer once known
-        self.codes = self.sides                 # IL, OL, IU, OU
+        self.names = ("Western target", "Eastern target")   # Inner target,
+        #                                 Lower inner target (two divertors)
         self.lines = {}                 # place -> (n, 2) points of the cells
 
-    def set_geometry(self, geometry, segments=None):
+    def set_geometry(self, geometry, segments=None, two=False):
         """The points of the lists of the profiles on the B2.5 grid of the
         plot: the cell centres, except for the midplanes of an unstructured
         grid with their segments of b2.user.parameters (segments:
         {"outer"|"inner": ((R1, Z1), (R2, Z2))}), where each listed cell
         stands at the position B2.5 gives it on the segment
         (segment_points); the inner target: the one of smaller mean R, a
-        lower one below the middle of the core."""
+        lower one below the middle of the core (named so with two
+        divertors, two)."""
         row = {int(c): i for i, c in enumerate(geometry.cells)}
         self.lines = {}
         for group, place, ds, cells in PROFILES.values():
@@ -129,21 +132,22 @@ class B2Time(NcFile):
                 ("outer", "inner")
             core = geometry.centres[np.asarray(geometry.region) == 1]
             z = np.nanmean((core if len(core) else geometry.centres)[:, 1])
-            self.codes = tuple(s[0].upper() + (
-                "L" if np.nanmean(self.lines[p][:, 1]) < z else "U")
+            self.names = tuple(target_label(s[0].upper() + (
+                "L" if np.nanmean(self.lines[p][:, 1]) < z else "U"), two)
                 for s, p in zip(self.sides, ("target_w", "target_e")))
 
     def side_text(self, text):
-        """{W}, {E}, {w}, {e} (the targets) and the Western and Eastern
-        edges of the long names as the targets IL, OL, IU, OU, where
-        known."""
+        """{W}, {E} (the names of the targets, capitalised), {w}, {e} (in
+        lower case) and the Western and Eastern edges of the long names as
+        the targets, where known."""
         w, e = self.sides
-        cw, ce = self.codes
-        text = text.format(W=cw, E=ce, w=cw, e=ce)
+        nw, ne = self.names
+        lw, le = (n[:1].lower() + n[1:] for n in self.names)
+        text = text.format(W=nw, E=ne, w=lw, e=le)
         if w != "Western":
-            text = text.replace("Western edge", cw + " target").replace(
-                "Eastern edge", ce + " target").replace(
-                "Western", w).replace("Eastern", e)
+            text = text.replace("Western edge", lw).replace(
+                "Eastern edge", le).replace("Western", w).replace(
+                "Eastern", e)
         return text
 
     def areas(self, item):

@@ -53,7 +53,7 @@ from ..catalog import Quantity
 from ..model import Field
 from ..tools import cellfiles, inspect, regions
 from ..tools.equilibrium import vertex_values
-from ..tools.wallprofile import _xpoints, target_names
+from ..tools.wallprofile import _xpoints, target_label, target_names
 from . import ncfile
 from .fort44 import Fort44
 from .strata import Strata
@@ -73,7 +73,6 @@ UNIT = "m^{-3}.s^{-1}"
 KINDS = {"C": ("Gas puff", "puff"),
          "V": ("Volume recombination", "recombination"),
          "T": ("Time-dependent source", "source")}
-SIDES = {"I": "Inner", "O": "Outer", "L": "lower", "U": "upper"}
 QUIET = 1e-4                    # a residual below this share: closed
 
 
@@ -85,17 +84,6 @@ def element(name):
 def lower_first(text):
     """First letter lower case unless the word is an abbreviation."""
     return text[:1].lower() + text[1:] if text[1:2].islower() else text
-
-
-def _target(code, two):
-    """IL: Inner lower target (two divertors) or Inner target, OL 2: Outer
-    lower target 2, 3: Target 3."""
-    head, _, num = code.partition(" ")
-    if len(head) == 2 and head[0] in "IO" and head[1] in "LU":
-        name = "%s %starget" % (SIDES[head[0]],
-                                SIDES[head[1]] + " " if two else "")
-        return name + (" " + num if num else "")
-    return "Target " + code
 
 
 @dataclass
@@ -192,7 +180,7 @@ class Origin:
     def _places(self):
         """{boundary face (0-based): name}: the targets, the PFR walls,
         the core boundary, the main chamber wall; with two divertors (an
-        upper and a lower one) Inner lower target, ..., Lower and Upper PFR
+        upper and a lower one) Lower inner target, ..., Lower and Upper PFR
         wall, Inner and Outer main chamber wall, with one Inner target,
         Outer target, PFR wall, Main chamber wall."""
         geo, run = self.geo, self.run
@@ -218,7 +206,7 @@ class Origin:
             d = np.hypot(mid[faces, None, 0] - tm[None, :, 0],
                          mid[faces, None, 1] - tm[None, :, 1]).min(axis=1)
             for f in faces[d < tol]:
-                out[int(f)] = _target(code, two)
+                out[int(f)] = target_label(code, two)
         nci = geo.scalar("nCi") or len(x)
         ft, ftreg = geo.get("cvFt"), geo.get("ftReg")
         for f in faces:
