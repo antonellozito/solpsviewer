@@ -10,7 +10,7 @@ import numpy as np
 from solpspy.b2plot import labels
 from solpspy.qt import QtWidgets, Qt
 from ..panels.species import chosen_columns, column_names
-from ..tools import chordplots, inspect, measure
+from ..tools import cellfiles, chordplots, inspect, measure
 from ..tools.sections import LOOK
 from . import b2time, plots, traces
 from .b2time import AREA_TEXT, B2Time
@@ -112,7 +112,8 @@ class RunTracing:
             try:
                 if name == B2TIME:
                     self.b2time = B2Time(path)
-                    self.b2time.set_geometry(run.geometry)
+                    self.b2time.set_geometry(
+                        run.geometry, cellfiles.midplane_points(run.rundir))
                     continue
                 if name == TALLIES:
                     self.tallies = Tallies(path)

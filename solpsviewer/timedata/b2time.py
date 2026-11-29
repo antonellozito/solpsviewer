@@ -17,6 +17,9 @@ PROFILES = {"a": ("Outer midplane", "mid_a", "dsa", "cvlista"),
             "i": ("Inner midplane", "mid_i", "dsi", "cvlisti"),
             "l": ("{W} target", "target_w", "dsl", "cvlistl"),
             "r": ("{E} target", "target_e", "dsr", "cvlistr")}
+# the midplane places and their sampling segments of b2.user.parameters
+# (rzomp, rzimp: cellfiles.midplane_points)
+MIDPLANE_SEGMENT = {"mid_a": "outer", "mid_i": "inner"}
 SPECIES = ("ns", "natm", "nmol")
 PLACES = {"mid_a": "the outer midplane", "mid_i": "the inner midplane",
           "target_w": "the {w} target", "target_e": "the {e} target"}
@@ -49,6 +52,45 @@ def flux_density_unit(u):
         (u + " m^-2").strip()
 
 
+def segment_points(geometry, row, cells, segment, tol=1e-9):
+    """(n, 2) points of the listed cells on the segment ((R1, Z1),
+    (R2, Z2)), as B2.5 places them (cv_segment_positions of
+    cv_intersections.F, the positions omp_pos/imp_pos behind the midplane
+    distances dsa/dsi): the middle of the stretch of the segment between
+    the first and the last crossing of the faces of the cell (the edges of
+    its polygon), else the projection of the cell centre on the segment.
+    The centres of long or sliver cells (the stitching layers of
+    unstructured grids) lie far off the segment, so a line through them
+    is not where the profiles are sampled. Cells not on the plot: NaN."""
+    p0 = np.asarray(segment[0], float)
+    d = np.asarray(segment[1], float) - p0
+    dlen = float(np.hypot(*d))
+    out = np.full((len(cells), 2), np.nan)
+    if dlen == 0.0:
+        return out
+    for k, c in enumerate(cells):
+        if c not in row:
+            continue
+        poly = np.asarray(geometry.polygons[row[c]], float).reshape(-1, 2)
+        t = np.empty(0)
+        if len(poly) >= 2:
+            e = np.roll(poly, -1, axis=0) - poly    # the faces of the cell
+            den = d[0] * e[:, 1] - d[1] * e[:, 0]
+            ok = np.abs(den) > tol * dlen * np.hypot(e[:, 0], e[:, 1])
+            w = poly - p0
+            with np.errstate(divide="ignore", invalid="ignore"):
+                t = (w[:, 0] * e[:, 1] - w[:, 1] * e[:, 0]) / den
+                u = (w[:, 0] * d[1] - w[:, 1] * d[0]) / den
+            t = t[ok & (t >= -tol) & (t <= 1.0 + tol) & (u >= -tol) &
+                  (u <= 1.0 + tol)]
+        if len(t):
+            s = 0.5 * (t.min() + t.max())
+        else:
+            s = float(np.dot(geometry.centres[row[c]] - p0, d)) / dlen ** 2
+        out[k] = p0 + s * d
+    return out
+
+
 class B2Time(NcFile):
     """An open b2time.nc; set_geometry places its cells on the plot."""
 
@@ -57,17 +99,26 @@ class B2Time(NcFile):
         self.times = self.array(self.nc["timesa"])
         self.sides = ("Western", "Eastern")     # inner, outer once known
         self.codes = self.sides                 # IL, OL, IU, OU
-        self.lines = {}                 # place -> (n, 2) cell centres
+        self.lines = {}                 # place -> (n, 2) points of the cells
 
-    def set_geometry(self, geometry):
-        """The cell centres of the lists of the profiles (B2.5 grid of the
-        plot); the inner target: the one of smaller mean R, a lower one
-        below the middle of the core."""
+    def set_geometry(self, geometry, segments=None):
+        """The points of the lists of the profiles on the B2.5 grid of the
+        plot: the cell centres, except for the midplanes of an unstructured
+        grid with their segments of b2.user.parameters (segments:
+        {"outer"|"inner": ((R1, Z1), (R2, Z2))}), where each listed cell
+        stands at the position B2.5 gives it on the segment
+        (segment_points); the inner target: the one of smaller mean R, a
+        lower one below the middle of the core."""
         row = {int(c): i for i, c in enumerate(geometry.cells)}
         self.lines = {}
         for group, place, ds, cells in PROFILES.values():
             if cells in self.nc.variables:
                 icv = self.array(self.nc[cells]).astype(int).ravel()
+                seg = (segments or {}).get(MIDPLANE_SEGMENT.get(place))
+                if seg is not None and not geometry.classical:
+                    self.lines[place] = segment_points(geometry, row, icv,
+                                                       seg)
+                    continue
                 self.lines[place] = np.array(
                     [geometry.centres[row[c]] if c in row else
                      (np.nan, np.nan) for c in icv], float).reshape(-1, 2)
