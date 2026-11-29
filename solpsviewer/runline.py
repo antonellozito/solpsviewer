@@ -50,6 +50,8 @@ def details(run, eirene):
         "classical" if g.classical else "unstructured")
     if coupled:
         grid += ", %d triangles" % info.get("ntrii", 0)
+        if not run.eirene:          # data.Run._no_eirene
+            grid += ", no EIRENE output (fort.46)"
     plasma = info.get("species", [])
     species = ["Plasma species: " + compact(plasma)]
     if coupled:

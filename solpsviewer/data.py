@@ -6,6 +6,7 @@ arrays. Reading the run and computing the quantities stay in Fortran;
 this module only decodes and caches what b2plot sends.
 """
 
+import os
 import queue
 import re
 import struct
@@ -80,6 +81,8 @@ class Run:
         self.geometry = None
         self.layers = {}            # role name -> (n, 4) segments
         self.trimesh = None
+        self.eirene = True          # b2plot has EIRENE data (_no_eirene)
+        self.left_out = []          # movie files left out for want of it
         self.psimap = None
         self.movies = {}            # 1, 2 -> MovieFile
         self.cache = {}             # request key -> Field or Vector
@@ -320,7 +323,26 @@ class Run:
             req.result.source = req.source
         elif req.kind == "init":
             req.result = self.geometry
+            if self.trimesh is None:
+                self._no_eirene()
         if req.result is not None and req.kind != "init":
             self.cache[req.key] = req.result
             self._trim_cache()
         return req
+
+    def _no_eirene(self):
+        """b2plot sends the EIRENE triangles only when it has read the
+        EIRENE output (fort.46: none before a run has ended once, nor in a
+        run without EIRENE); without it b2plot has no EIRENE data and
+        b2pl.exe stops at any EIRENE quantity (its EIRENE arrays are not
+        allocated). Its EIRENE quantities are left out of the catalogue
+        and the EIRENE movie file (on those triangles) out of the movie
+        files."""
+        self.eirene = False
+        self.catalog = [c for c in self.catalog
+                        if c[0] != "Eirene quantities"]
+        movie = self.movies.pop(2, None)
+        if movie is not None:
+            self.left_out.append(
+                "%s left out: b2plot read no EIRENE output (fort.46), so "
+                "it has no EIRENE triangles" % os.path.basename(movie.path))

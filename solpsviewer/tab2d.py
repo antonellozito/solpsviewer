@@ -55,11 +55,12 @@ def _scrolled(widget):
 def movies_of_state(run):
     """Only the movie files of the latest run in run.movies (runstate:
     with a final state those written with it, as balance.nc; else those
-    written since the start of the run); why the others are left out."""
+    written since the start of the run); why the others are left out
+    (also those data.Run left out)."""
     files = runstate.movies(run.rundir, run.state[0])
     run.movies = {f: m for f, m in run.movies.items()
                   if not files.get(os.path.basename(m.path), ("", ""))[1]}
-    return [why for _, why in files.values() if why]
+    return [why for _, why in files.values() if why] + run.left_out
 
 
 class Tab2D(TabOutput, QtWidgets.QWidget):
