@@ -102,6 +102,21 @@ class B2Time(NcFile):
         self.names = ("Western target", "Eastern target")   # Inner target,
         #                                 Lower inner target (two divertors)
         self.lines = {}                 # place -> (n, 2) points of the cells
+        # the entries of the target lists that are target faces: some grids
+        # also list faces along the flux surfaces at the ends of a target,
+        # without poloidal contact area (dsLP, dsRP 0), left out everywhere
+        self.keep = {}
+        for letter, (_, place, _, cells) in PROFILES.items():
+            area = TARGET_AREAS.get(letter, {}).get("contact")
+            if cells in self.nc.variables and area in self.nc.variables:
+                self.keep[place] = np.flatnonzero(
+                    self.array(self.nc[area]).ravel() > 0)
+
+    def kept(self, place, a):
+        """a (..., n) of the entries of a list: only the target faces of
+        a target list (keep)."""
+        k = self.keep.get(place)
+        return a if k is None else np.asarray(a)[..., k]
 
     def set_geometry(self, geometry, segments=None, two=False):
         """The points of the lists of the profiles on the B2.5 grid of the
@@ -116,7 +131,8 @@ class B2Time(NcFile):
         self.lines = {}
         for group, place, ds, cells in PROFILES.values():
             if cells in self.nc.variables:
-                icv = self.array(self.nc[cells]).astype(int).ravel()
+                icv = self.kept(place, self.array(
+                    self.nc[cells]).astype(int).ravel())
                 seg = (segments or {}).get(MIDPLANE_SEGMENT.get(place))
                 if seg is not None and not geometry.classical:
                     self.lines[place] = segment_points(geometry, row, icv,
@@ -244,7 +260,7 @@ class B2Time(NcFile):
         a = self.array(self.nc[item.name])
         a = summed(a, 1, cols) if a.ndim == 3 else a
         div = self._area(item.name, area)
-        return a if div is None else a / div
+        return self.kept(item.place, a if div is None else a / div)
 
     def species_count(self, item):
         return len(self.nc.dimensions[item.dim]) if item.dim else 1
@@ -252,8 +268,8 @@ class B2Time(NcFile):
     def distance(self, item):
         """Distance from the separatrix of the points of a profile (m)."""
         name = PROFILES[item.name.split("3d")[-1]][2]
-        return self.array(self.nc[name]).ravel() if name in \
-            self.nc.variables else None
+        return self.kept(item.place, self.array(self.nc[name]).ravel()) \
+            if name in self.nc.variables else None
 
     def place(self, item):
         """("line", (n, 2)) of a profile on the plot, or None."""

@@ -147,7 +147,7 @@ def shapes(b2t, geometry, geo):
     for place, faces, ds, sep in (("target_w", "fclistl", "dsl", "sep_w"),
                                   ("target_e", "fclistr", "dsr", "sep_e")):
         if seg is not None and faces in nc:
-            f = b2t.array(nc[faces]).astype(int).ravel() - 1
+            f = b2t.kept(place, b2t.array(nc[faces]).astype(int).ravel() - 1)
             s = seg[f[(f >= 0) & (f < len(seg))]]
             mid = s.mean(axis=1)
         elif place in b2t.lines:
@@ -156,8 +156,9 @@ def shapes(b2t, geometry, geo):
         else:
             continue
         out[place] = ("lines", s)
-        if ds in nc and len(mid) == len(b2t.array(nc[ds]).ravel()):
-            p = _at_separatrix(mid, b2t.array(nc[ds]).ravel())
+        d = b2t.kept(place, b2t.array(nc[ds]).ravel()) if ds in nc else None
+        if d is not None and len(mid) == len(d):
+            p = _at_separatrix(mid, d)
             if p is not None:
                 out[sep] = ("point", p)
     if reg is not None and SINGLE_NULL <= set(reg.tolist()) and \

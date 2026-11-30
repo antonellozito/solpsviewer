@@ -277,7 +277,7 @@ class Mode3D(QtCore.QObject):
                         ("Wall quantity", snap.wall),
                         ("Tracers", snap.vector),
                         ("Chords", snap.chords or None),
-                        ("Magnetic field", _magnetic(snap))):
+                        ("Field lines", _magnetic(snap))):
             if part is not None:
                 shown.add(g)
         self.options.groups.show_groups(shown, snap.plasma is not None and

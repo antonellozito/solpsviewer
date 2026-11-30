@@ -226,7 +226,8 @@ class LayerMixin:
         return out
 
     def _flux_surfaces(self, st):
-        """The flux surfaces at the levels of st, on the B2.5 grid only."""
+        """The flux surfaces at the levels of st, on the B2.5 grid and in
+        the core (shapes.flux_lines)."""
         lines = shapes.flux_lines(self.run, st)
         return LineCollection([ln for _, ln in lines]) if lines else None
 

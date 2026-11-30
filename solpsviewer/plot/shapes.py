@@ -1,6 +1,6 @@
 """Shapes from the run geometry for the layers: polylines chained from
 the layer segments, the closed parts of the structure, the flux surfaces
-on the B2.5 grid."""
+inside the outer boundary of the B2.5 grid."""
 
 import numpy as np
 from matplotlib.path import Path
@@ -77,10 +77,26 @@ def clipped(lines, inside):
     return out
 
 
+def outline(run):
+    """The outer boundary (m, 2) of the B2.5 grid, where the flux surfaces
+    are drawn: its cells and the core inside it. Kept on the run; None
+    without one."""
+    if not hasattr(run, "flux_outline"):
+        from ..tools import revolve
+        g = run.geometry
+        xy, same = np.unique(g.vx, axis=0, return_inverse=True)
+        t = same.reshape(-1)[g.triangles]       # vertices at a point merged
+        t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) &
+              (t[:, 2] != t[:, 0])]
+        seg = revolve.boundary_edges(xy[:, 0], xy[:, 1], t)
+        run.flux_outline = revolve.outer_loop(seg) if len(seg) else None
+    return run.flux_outline
+
+
 def flux_lines(run, st):
     """[(level, polyline)] of the flux surfaces of rzpsi.dat at the levels
-    of the layer style st (psiN, or rho with st.rho), only on the B2.5
-    grid."""
+    of the layer style st (psiN, or rho with st.rho), inside the outer
+    boundary of the B2.5 grid (outline): on the grid and in the core."""
     try:
         lev = sorted(float(v) for v in st.levels.replace(",", " ").split())
     except ValueError:
@@ -94,10 +110,14 @@ def flux_lines(run, st):
     if r.ndim == 1:
         r, zz = np.meshgrid(r, zz)
     gen = contourpy.contour_generator(r, zz, np.asarray(z, float))
-    find = run.geometry.finder
+    lines = [(lv, np.asarray(x, float)) for lv in lev for x in gen.lines(lv)
+             if len(x) > 1]
+    edge = outline(run)
+    if edge is None:
+        return lines
+    path = Path(edge)
 
     def inside(p):
-        return np.asarray(find(p[:, 0], p[:, 1])) >= 0
-    return [(lv, ln) for lv in lev for ln in clipped(
-        [np.asarray(x, float) for x in gen.lines(lv) if len(x) > 1],
-        inside)]
+        return path.contains_points(p)
+    return [(lv, piece) for lv, ln in lines for piece in clipped([ln],
+                                                                  inside)]

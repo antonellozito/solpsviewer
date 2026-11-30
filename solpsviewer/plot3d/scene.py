@@ -4,8 +4,8 @@ structure as opaque solids with their cut faces and outlines, the outer
 boundary of the grid as a transparent vessel, walls, targets, rings at the
 X- and O-points, grids and midplanes on the cut faces), the plasma quantity
 on the cut faces, the separatrices and flux surfaces as transparent shells
-painted with the plasma quantity along them, with their lines on the cut
-faces, the wall quantity on the wall elements turned around the axis, the
+in the colour of the flux surfaces with their lines on the cut faces in the
+colours of their layers, the wall quantity on the wall elements turned around the axis, the
 vector quantity as tracers, the chords, the traced field lines and the
 directions of B and of the plasma current. Each actor belongs to a group
 whose opacity multiplies its own; a part is built again only when its data
@@ -28,6 +28,7 @@ CAP = (0.50, 0.52, 0.56)
 VESSEL = (0.70, 0.74, 0.80)
 PLANE_OFFSET = np.radians(0.035)        # cut planes just outside the sector
 LINE_OFFSET = np.radians(0.055)         # lines on them, over the quantity
+SEP_OFFSET = np.radians(0.07)           # separatrices over flux surfaces
 FLUX_WIDTH, SEP_WIDTH = 1.85, 3.0       # their widths (pixels)
 RING_PX = 1.5                   # X-, O-point rings: pixels per point
 MARK_SIZE = 0.006               # wall marks: half diamond (machine sizes)
@@ -233,64 +234,40 @@ class Scene3D:
                          offset=True)
 
     def _flux(self, s, p0, p1):
-        """Separatrices and flux surfaces: their lines on the cut faces
-        (each in the colour of the median of the plasma quantity along it,
-        else in the colour of its layer) and transparent shells (the
-        plasma quantity along them, else in the colour of the flux
-        surfaces; opacity by rho_p, no
-        shell for the outermost flux surface or a separatrix on one)."""
+        """Separatrices and flux surfaces: their lines on the cut faces,
+        each in the colour of its layer (the separatrices over the flux
+        surfaces), and transparent shells in the colour of the flux
+        surfaces (opacity by rho_p, no shell for a separatrix on a flux
+        surface shown), with a plasma quantity too."""
         self.remove_part("f:")
         lay = s.layers
-        q = s.plasma
-        planes = self._planes(p0, p1, LINE_OFFSET)
         shown = [rho for rho, _ in s.flux] if lay["flux"]["visible"] else []
-        outer = max(shown) if shown else None
-        spec = _lit(q, dict(smooth_shading=self.smooth, specular=0.6,
-                            specular_power=18.0, ambient=0.2, diffuse=0.8))
+        spec = dict(smooth_shading=self.smooth, specular=0.6,
+                    specular_power=18.0, ambient=0.2, diffuse=0.8)
         for key, lines, width in (
                 ("separatrices", s.separatrices,
                  line_width(lay, "separatrices")),
                 ("flux", s.flux, line_width(lay, "flux"))):
             if not lay[key]["visible"] or not lines:
                 continue
-            values = [q["at"](ln[:, 0], ln[:, 1]) if q else None
-                      for _, ln in lines]
-            med = [float(np.median(v[np.isfinite(v)])) if v is not None and
-                   np.isfinite(v).any() else np.nan for v in values]
-            for coloured in (True, False):
-                part = [ln for (_, ln), m in zip(lines, med)
-                        if np.isfinite(m) == coloured]
-                mesh = meshes.outlines(part, planes, closed=False)
-                if mesh is None:
-                    continue
-                if coloured:
-                    mesh.cell_data["values"] = np.repeat(
-                        [m for m in med if np.isfinite(m)], len(planes))
-                    kw = dict(scalars="values", cmap=q["cmap"],
-                              clim=q["clim"], log_scale=q["log"])
-                else:
-                    kw = dict(color=lay[key]["color"])
-                self.add("f:%s_lines%d" % (key, coloured), mesh,
-                         "Flux surfaces", 1.0, line_width=width,
-                         offset=True, **kw)
-            for k, ((rho, ln), v) in enumerate(zip(lines, values)):
-                if key == "flux" and abs(rho - outer) < 1e-10 or \
-                        key == "separatrices" and any(
-                            abs(f - rho) <= 1e-4 for f in shown) or \
+            sep = key == "separatrices"
+            mesh = meshes.outlines([ln for _, ln in lines], self._planes(
+                p0, p1, SEP_OFFSET if sep else LINE_OFFSET), closed=False)
+            if mesh is not None:
+                a = self.add("f:%s_lines" % key, mesh, "Flux surfaces", 1.0,
+                             line_width=width, offset=True,
+                             color=lay[key]["color"])
+                if sep and a is not None:
+                    _offset(a, -4.0, -12.0)
+            for k, (rho, ln) in enumerate(lines):
+                if sep and any(abs(f - rho) <= 1e-4 for f in shown) or \
                         np.hypot(*np.diff(ln, axis=0).T).sum() <= 0.04:
                     continue
                 op = float(np.interp(rho, SHELL_RHO, SHELL_OPACITY)) if \
                     np.isfinite(rho) else SHELL_OPACITY[-1]
-                if q is not None:
-                    self.add("f:%s%d" % (key, k),
-                             meshes.shell(ln, v, p0, p1), "Flux surfaces",
-                             op, scalars="values", cmap=q["cmap"],
-                             clim=q["clim"], log_scale=q["log"],
-                             nan_opacity=0.0, **spec)
-                else:
-                    self.add("f:%s%d" % (key, k),
-                             meshes.surface([ln], p0, p1), "Flux surfaces",
-                             op, color=lay["flux"]["color"], **spec)
+                self.add("f:%s%d" % (key, k), meshes.surface([ln], p0, p1),
+                         "Flux surfaces", op, color=lay["flux"]["color"],
+                         **spec)
 
     def _plasma(self, s, p0, p1):
         """The plasma quantity on the cut faces, just outside the sector,
@@ -355,26 +332,17 @@ class Scene3D:
                     ("flux", s.flux, line_width(lay, "flux"))):
                 if not lay[key]["visible"] or not lines:
                     continue
-                radii, values = [], []
+                radii = []
                 for _, ln in lines:
-                    r = meshes.crossings(ln, z)
-                    v = q["at"](ln[:, 0], ln[:, 1]) if q else None
-                    m = float(np.median(v[np.isfinite(v)])) if v is not \
-                        None and np.isfinite(v).any() else np.nan
-                    radii += list(r)
-                    values += [m] * len(r)
+                    radii += list(meshes.crossings(ln, z))
                 mesh = meshes.arcs(radii, z, p0, p1)
                 if mesh is None:
                     continue
-                values = np.asarray(values)
-                if q is not None and np.isfinite(values).all():
-                    mesh.cell_data["values"] = values
-                    kw = dict(scalars="values", cmap=q["cmap"],
-                              clim=q["clim"], log_scale=q["log"])
-                else:
-                    kw = dict(color=lay[key]["color"])
-                self.add(name + key, mesh, "Flux surfaces", 1.0,
-                         line_width=width, offset=True, **kw)
+                a = self.add(name + key, mesh, "Flux surfaces", 1.0,
+                             line_width=width, offset=True,
+                             color=lay[key]["color"])
+                if key == "separatrices" and a is not None:
+                    _offset(a, -4.0, -12.0)     # over the flux surfaces
 
     def _wall(self, s, p0, p1):
         """The wall quantity on the wall elements turned around the axis,
@@ -469,11 +437,11 @@ class Scene3D:
             if by is not None:
                 mesh.point_data["v"] = fieldlines.along(pts)[by]
                 kw = dict(scalars="v", cmap=look[3])
-            self.add("g:line", mesh, "Magnetic field", 1.0,
+            self.add("g:line", mesh, "Field lines", 1.0,
                      line_width=1.5 + 1.5 * look[1],
                      render_lines_as_tubes=True, **kw)
             self.add("g:start", pv.PolyData(fieldlines.to_3d(
-                pts[k0:k0 + 1], phi0)), "Magnetic field", 1.0,
+                pts[k0:k0 + 1], phi0)), "Field lines", 1.0,
                 color=look[0], point_size=6.0 + 3.0 * look[1],
                 render_points_as_spheres=True)
         d, dst = m["directions"], m["dstyle"]
@@ -489,7 +457,7 @@ class Scene3D:
                                      ("bt", z0 + 0.5 * rr, d["btor"],
                                       "B_tor")):
             self.add("g:%s_ring" % name, meshes.ring(r0, z, p0, p1),
-                     "Magnetic field", st.alpha, color=st.color,
+                     "Field lines", st.alpha, color=st.color,
                      line_width=1.5 + 1.5 * st.width,
                      render_lines_as_tubes=True)
             for k, phi in enumerate(phis):     # +: clockwise from above
@@ -497,11 +465,11 @@ class Scene3D:
                 t = -sign * np.array([-np.sin(phi), np.cos(phi), 0.0])
                 self.add("g:%s%d" % (name, k), pv.Cone(
                     center=c, direction=t, height=1.5 * h, radius=0.5 * h,
-                    resolution=16), "Magnetic field", st.alpha,
+                    resolution=16), "Field lines", st.alpha,
                     color=st.color)
             self._text("g:%s_label" % name, revolve.on_plane(
                 [(r0, z + 0.25 * rr)], phis[len(phis) // 2])[0], label,
-                st.color, "Magnetic field")
+                st.color, "Field lines")
         a = np.linspace(0.0, 2.0 * np.pi, 7)[:-1]
         sense = -1.0 if d["bpol_clockwise"] else 1.0
         phi = p0 - 2.0 * LINE_OFFSET            # in front of the cut face
@@ -509,7 +477,7 @@ class Scene3D:
         self.add("g:bp_circle", meshes.polylines([revolve.on_plane(
             np.column_stack((r0 + 0.65 * rr * np.cos(t),
                              z0 + 0.65 * rr * np.sin(t))), phi)]),
-            "Magnetic field", st.alpha, color=st.color,
+            "Field lines", st.alpha, color=st.color,
             line_width=1.5 + 1.5 * st.width, render_lines_as_tubes=True)
         for k, t in enumerate(a):
             rz = (r0 + 0.65 * rr * np.cos(t), z0 + 0.65 * rr * np.sin(t))
@@ -520,10 +488,10 @@ class Scene3D:
             self.add("g:bp%d" % k, pv.Cone(center=c, direction=v,
                                            height=1.5 * h, radius=0.5 * h,
                                            resolution=16),
-                     "Magnetic field", st.alpha, color=st.color)
+                     "Field lines", st.alpha, color=st.color)
         self._text("g:bp_label", revolve.on_plane([(r0, z0 + 0.8 * rr)],
                                                   phi)[0], "B_pol", st.color,
-                   "Magnetic field")
+                   "Field lines")
 
     def _text(self, name, point, text, colour, group):
         """text facing the screen at the point (x, y, z), hidden where
