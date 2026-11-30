@@ -153,6 +153,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.balance = BalanceTool(self)
         self.tracing = RunTracing(self)
         self.imas = ImasTab(self)
+        self.time_box.set_imas(False, "no run", self.imas.present())
         self.tools.bar.changed.connect(
             lambda: self.tools.bar.mode is not None and self.balance.cancel())
         self.commands = PlotCommands(self)
@@ -297,7 +298,8 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.tracing.set_run(run)
         self.time_box.set_tracing(self.tracing.ok(), self.tracing.why)
         self.imas.set_run(run)
-        self.time_box.set_imas(self.imas.ok(), self.imas.why)
+        self.time_box.set_imas(self.imas.ok(), self.imas.why,
+                               self.imas.present())
         self._tab = self.time_box.source.currentIndex()
         self._tab_plot = {}             # tab -> the quantity plotted there
         self.show_page()

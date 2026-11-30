@@ -546,9 +546,13 @@ class TimeBox(FrameBox):
         self.source.setTabToolTip(TRACING, TABS[TRACING][1] if ok else
                                   "No run tracing: " + why)
 
-    def set_imas(self, ok, why=""):
-        """The IMAS tab only with an IMAS environment and a Python with
-        IMAS-Python (else why not in its tooltip)."""
+    def set_imas(self, ok, why="", present=True):
+        """The IMAS tab only with an IMAS environment (present; else hidden,
+        the other tabs sharing its room) and, there, a Python with
+        IMAS-Python and a run (else greyed out, why not in its tooltip)."""
+        if not present and self.source.currentIndex() == IMAS:
+            self.source.setCurrentIndex(0)
+        self.source.setTabVisible(IMAS, present)
         self.source.setTabEnabled(IMAS, ok)
         self.source.setTabToolTip(IMAS, TABS[IMAS][1] if ok else
                                   "No IMAS: " + why)

@@ -95,6 +95,10 @@ class ImasTab:
     def ok(self):
         return self.client is not None
 
+    def present(self):
+        """An IMAS environment (the IMAS variables): else the tab is hidden."""
+        return env.environment()[0]
+
     def close(self):
         if self.client is not None:
             self.client.stop()
