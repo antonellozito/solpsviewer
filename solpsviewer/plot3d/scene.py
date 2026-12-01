@@ -11,6 +11,7 @@ directions of B and of the plasma current. Each actor belongs to a group
 whose opacity multiplies its own; a part is built again only when its data
 or the sector change."""
 
+import re
 import textwrap
 
 import numpy as np
@@ -24,10 +25,13 @@ from ..tools import births, fieldlines, revolve
 from ..tools.tracers import FADE, Tracers, colour_range
 
 STRUCTURE = (0.62, 0.64, 0.68)
-CAP = (0.50, 0.52, 0.56)
+SOLID = {False: (150 / 255.0,) * 3,     # closed parts of the structure and
+         True: (0.562,) * 3}            # their cuts (light, dark theme)
 VESSEL = (0.70, 0.74, 0.80)
 PLANE_OFFSET = np.radians(0.035)        # cut planes just outside the sector
 LINE_OFFSET = np.radians(0.055)         # lines on them, over the quantity
+SOLID_OFFSET = np.radians(0.045)        # the structure over the quantity on
+#                                         them (as in 2D), under the lines
 SEP_OFFSET = np.radians(0.07)           # separatrices over flux surfaces
 FLUX_WIDTH, SEP_WIDTH = 1.85, 3.0       # their widths (pixels)
 RING_PX = 1.5                   # X-, O-point rings: pixels per point
@@ -47,10 +51,13 @@ SHELL_OPACITY = (0.40, 0.36, 0.32, 0.28, 0.24, 0.22, 0.20, 0.18, 0.16,
                  0.14, 0.12, 0.10)
 PEELS = (4, 0.12)               # depth peeling: peels, occlusion ratio
 PEELS_ALPHA = (24, 0.0)         # with a transparency mode: exact
-PICKED = ("m:solids", "m:caps", "m:walls", "m:targets", "p:", "w:")
+PICKED = ("m:solids", "m:caps", "m:walls", "m:targets", "p:", "w:", "d:")
 #                                 the opaque parts the view turns around
 BAR_PIXELS = 96                 # width of a colour bar with its labels
 BAR_TITLE = 13                  # characters per line of its title
+BAR_GAP = 8                     # pixels between its title and the bar
+BEHIND_VESSEL = ("Plasma quantity", "Wall quantity")    # cut at the vessel
+#                                 of a device that has one (its clearance)
 
 
 def _lit(q, spec):
@@ -65,6 +72,26 @@ def _nan(q, colour):
     the transparency mode."""
     return dict(nan_opacity=0.0) if q.get("transparent") else \
         dict(nan_color=colour)
+
+
+SUPERSCRIPT = str.maketrans("0123456789-+.", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺·")
+
+
+def _superscripts(text):
+    """The exponents of units (m^-3, m^{-2}) as superscripts: the titles
+    of the colour bars are plain text."""
+    return re.sub(r"\^\{?([-+]?\d+(?:\.\d+)?)\}?",
+                  lambda m: m.group(1).translate(SUPERSCRIPT), text or "")
+
+
+def _bar_font():
+    """A font file with the superscripts (DejaVu Sans of matplotlib), ""
+    if none."""
+    try:
+        from matplotlib import font_manager
+        return font_manager.findfont("DejaVu Sans", fallback_to_default=True)
+    except Exception:
+        return ""
 
 
 def _offset(actor, factor=-3.0, units=-6.0):
@@ -92,6 +119,8 @@ class Scene3D:
         self.rng = np.random.default_rng(7)
         self.snap = None
         self.zcut = (None, None)        # heights kept (vertical cut)
+        self.dark = False               # the theme (the device's colours)
+        self.off_at_zero = set()        # groups not drawn at 0 % (device)
 
     # ----------------------------------------------------------- actors
     def add(self, name, mesh, group, opacity=1.0, offset=False, **kw):
@@ -99,12 +128,19 @@ class Scene3D:
         if self.zcut != (None, None) and group != "Tracers" and \
                 not name.startswith("h:"):  # the vertical cut (not on it)
             mesh = meshes.zclip(mesh, *self.zcut)
+        device = None if self.snap is None else self.snap.device
+        if group in BEHIND_VESSEL and device is not None and \
+                device.vessel3d:        # the vessel first
+            mesh = device.clip(mesh, group)
         if mesh is None or mesh.n_points == 0:
             return None
+        if group in self.off_at_zero and self.factor.get(group, 1.0) <= 0.0:
+            return None                 # a device's group at 0 %: off
         kw.setdefault("pickable", name.startswith(PICKED))
         kw.setdefault("show_scalar_bar", False)
         a = self.pl.add_mesh(mesh, name=name, opacity=opacity *
-                             self.factor[group], render=False, **kw)
+                             self.factor.setdefault(group, 1.0),
+                             render=False, **kw)
         if offset:
             _offset(a)
         bar = kw.get("scalar_bar_args") if kw["show_scalar_bar"] else None
@@ -114,6 +150,12 @@ class Scene3D:
             b.SetBarRatio(0.25)
             b.SetUseOpacity(True)       # the transparency mode as drawn
             b.SetTextPositionToPrecedeScalarBar()   # labels inside
+            b.SetVerticalTitleSeparation(BAR_GAP)   # title off the bar
+            font = _bar_font()          # one with the superscripts
+            for t in (b.GetTitleTextProperty(), b.GetLabelTextProperty()) \
+                    if font else ():
+                t.SetFontFamily(4)      # VTK_FONT_FILE
+                t.SetFontFile(font)
         self.actors[name] = (a, group, opacity)
         return a
 
@@ -139,7 +181,8 @@ class Scene3D:
     def bar(self, title):
         """The colour bar of the quantity shown, at the right."""
         w = min(0.3, BAR_PIXELS / max(self.pl.window_size[0], 1))
-        return dict(title=textwrap.fill(title, BAR_TITLE), vertical=True,
+        return dict(title=textwrap.fill(_superscripts(title), BAR_TITLE),
+                    vertical=True,
                     n_labels=5, fmt="%.3g", position_x=0.99 - w,
                     position_y=0.08, width=w, height=0.80, color=self.text,
                     title_font_size=11, label_font_size=11,
@@ -190,26 +233,41 @@ class Scene3D:
         self.remove_part("m:")
         lay = s.layers
         ends = self._ends(p0, p1)
+        q0, q1 = (p0, p1) if revolve.full(p0, p1) else \
+            (p0 - SOLID_OFFSET, p1 + SOLID_OFFSET)     # the structure:
+        solid_ends = self._ends(q0, q1)     # its cut faces over the quantity
         spec = dict(smooth_shading=self.smooth, split_sharp_edges=True,
                     specular=0.6, specular_power=18.0, ambient=0.2,
                     diffuse=0.8)
-        vessel = [revolve.offset(p, 0.004 * s.size) for p in s.outer] + \
-            s.vessel
-        self.add("m:vessel", meshes.surface(vessel, p0, p1, closed=True),
-                 "Vessel", 0.2, color=VESSEL, **spec)
-        self.add("m:vessel_out", meshes.outlines(vessel, ends), "Vessel",
-                 0.55, color="black", line_width=0.8)
-        if lay["structure"]["visible"]:
-            self.add("m:solids", meshes.surface(s.solids, p0, p1,
+        self.remove_part("d:")
+        device = s.device
+        if device is None or not device.vessel3d:   # else the device's
+            vessel = [revolve.offset(p, 0.004 * s.size) for p in s.outer] \
+                + s.vessel
+            self.add("m:vessel", meshes.surface(vessel, p0, p1,
                                                 closed=True),
-                     "Structure", 1.0, color=STRUCTURE, **spec)
+                     "Vessel", 0.2, color=VESSEL, **spec)
+            self.add("m:vessel_out", meshes.outlines(vessel, ends),
+                     "Vessel", 0.55, color="black", line_width=0.8)
+        if device is not None:          # its parts (machine, coils)
+            for name, group, mesh, opacity, kw in device.parts3d(
+                    q0, q1, self.dark):
+                kw = dict(kw, color={"structure": SOLID[self.dark],
+                                     "cap": SOLID[self.dark]}.get(
+                    kw.get("color"), kw.get("color")))
+                self.add("d:" + name, mesh, group, opacity, **kw)
+        if lay["structure"]["visible"]:
+            self.add("m:solids", meshes.surface(s.solids, q0, q1,
+                                                closed=True),
+                     "Structure", 1.0, color=SOLID[self.dark], **spec)
             if not revolve.full(p0, p1):
-                self.add("m:caps", meshes.caps(s.solids, ends), "Structure",
-                         0.98, color=CAP, lighting=False, offset=True)
-                self.add("m:cut", meshes.outlines(s.solids, ends),
+                self.add("m:caps", meshes.caps(s.solids, solid_ends),
+                         "Structure", 0.98, color=SOLID[self.dark],
+                         lighting=False, offset=True)
+                self.add("m:cut", meshes.outlines(s.solids, solid_ends),
                          "Structure", 0.55, color="black", line_width=1.0,
                          offset=True)
-            self.add("m:walls", meshes.surface(s.walls, p0, p1),
+            self.add("m:walls", meshes.surface(s.walls, q0, q1),
                      "Structure", 1.0, color=STRUCTURE, **spec)
         if lay["targets"]["visible"] and s.targets is not None:
             self.add("m:targets", meshes.wall_strip(s.targets[0], None, p0,
@@ -313,7 +371,8 @@ class Scene3D:
                     rings += [(a, b, 0.0, 0.0) for a, b in
                               zip(r[0::2], r[1::2])]
                 self.add(name + "caps", meshes.annuli(rings, z, p0, p1),
-                         "Structure", 0.98, color=CAP, lighting=False,
+                         "Structure", 0.98, color=SOLID[self.dark],
+                         lighting=False,
                          offset=True)
             if q is not None:
                 cut = q["plane"].slice(normal="y", origin=(0.0, z, 0.0))
@@ -531,7 +590,8 @@ class Scene3D:
                                     self.vref(), o["log"],
                                     v["range"][0] if v["range"] else 0.0,
                                     self.clim[0] if v["log"] else None,
-                                    volume=o["born"] == "random")
+                                    volume=o["born"] == "random",
+                                    allowed=self._allowed(s.device))
         tr.warm_up(self.vref(), o["log"])     # no transient on screen
         n, t = tr.n, tr.tail
         idx = (np.arange(t)[None, :] * n + np.arange(n)[:, None])
@@ -549,6 +609,13 @@ class Scene3D:
                  render_points_as_spheres=True, point_size=7.0 * size,
                  show_scalar_bar=True,
                  scalar_bar_args=self.bar(v["label"]))
+
+    @staticmethod
+    def _allowed(device):
+        """Where tracers may be: before the vessel of the device."""
+        if device is None or not device.vessel3d:
+            return None
+        return lambda pts: np.asarray(device.clearance(pts)) >= 0.0
 
     def vref(self):
         f = self.snap.vector["field"]

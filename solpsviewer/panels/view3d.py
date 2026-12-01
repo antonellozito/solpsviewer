@@ -268,18 +268,15 @@ class GroupsBox(_Box):
 
     factor = Signal(str, float)
     band = Signal()
+    option = Signal(str, bool)          # an option of a device: key, on
 
     def __init__(self, parent=None):
         super().__init__("Opacity", parent)
         form = left_form(self)
         self.sliders = {}
         for g in GROUPS:
-            s = _slider(2, 100, 100, "Opacity of the %s, in percent of "
-                        "their own" % g.lower())
-            s.valueChanged.connect(
-                lambda v, g=g: self.factor.emit(g, v / 100.0))
-            form.addRow(g, s)
-            self.sliders[g] = s
+            form.addRow(g, self._slider(g))
+        self.checks = {}                # options of a device: check boxes
         self.rho = []                   # min, max rho_p
         for text, tip in (("min ρp", "Innermost flux surface of the plasma "
                            "quantity (rho_p)"),
@@ -289,6 +286,45 @@ class GroupsBox(_Box):
             w.valueChanged.connect(lambda *_: self.band.emit())
             form.addRow(text, w)
             self.rho.append(w)
+
+    def _slider(self, g, lo=2, value=100):
+        s = _slider(lo, 100, value, "Opacity of the %s, in percent of "
+                    "their own%s" % (g.lower(), ", not drawn at 0 %" if
+                                     lo == 0 else ""))
+        s.valueChanged.connect(lambda v, g=g: self.factor.emit(g, v / 100.0))
+        self.sliders[g] = s
+        return s
+
+    def add_groups(self, groups):
+        """Sliders of the groups of a device (devices.py: [(name,
+        default %)]) not there yet, under the vessel, from 0 % (not
+        drawn)."""
+        form = self.layout()
+        row = form.getWidgetPosition(self.sliders["Vessel"])[0] + 1
+        for g, value in groups:
+            if g not in self.sliders:
+                form.insertRow(row, g, self._slider(g, 0, value))
+            row += 1
+
+    def set_options(self, options, state):
+        """Check boxes of the options of a device ([(key, label, tooltip)],
+        state(key): on) at the end, those of no other device hidden."""
+        form = self.layout()
+        checks = self.checks
+        for key, label, tip in options:
+            if key not in checks:
+                box = QtWidgets.QCheckBox(label)
+                box.setToolTip(tip)
+                box.toggled.connect(lambda on, k=key: self.option.emit(k, on))
+                form.addRow(box)
+                checks[key] = box
+            box = checks[key]
+            box.blockSignals(True)
+            box.setChecked(bool(state(key)))
+            box.blockSignals(False)
+        keys = {o[0] for o in options}
+        for key, box in checks.items():
+            form.setRowVisible(box, key in keys)
 
     def show_groups(self, shown, rho=False):
         """Only the rows of the groups in shown; the band of rho_p if

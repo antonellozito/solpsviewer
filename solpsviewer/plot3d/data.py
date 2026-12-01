@@ -11,6 +11,7 @@ import numpy as np
 
 from solpspy.qt import QtCore, Signal
 from solpspy import theme
+from .. import devices
 from ..catalog import Quantity
 from ..model import split_unit
 from ..plot import shapes
@@ -55,6 +56,7 @@ class Snapshot:
     box: tuple = (0.0, 1.0, -1.0, 1.0)  # R, Z of the 2D plot at the start
     size: float = 1.0
     background: tuple = (1.0, 1.0, 1.0)
+    device: object = None       # graphics of the device (devices.py)
 
 
 TARGET_LIFT = 0.02      # targets off the structure, in element lengths
@@ -301,7 +303,8 @@ class Data3D(QtCore.QObject):
     def _geometry(self, run, plot, s):
         key = (id(run), tuple((k, v.visible, v.levels if k == "flux" else 0,
                                getattr(v, "rho", 0))
-                              for k, v in plot.layer_styles.items()))
+                              for k, v in plot.layer_styles.items()),
+               devices.SHOWN[0])
         if self._machine is None or self._machine[0] != key:
             self._machine = (key, self._build_geometry(run, plot))
         for k, v in self._machine[1].items():
@@ -329,7 +332,12 @@ class Data3D(QtCore.QObject):
         if outer is not None:
             vessel = [p for p in vessel if np.median(
                 revolve.distance(p, outer)) > 0.005 * size]
+        device = devices.graphics(run)      # the parts it draws itself
+        if device is not None:
+            solids = [p for k, p in enumerate(solids) if k not in
+                      device.covers and k not in device.covers3d]
         out.update(solids=solids, vessel=vessel, walls=walls, size=size,
+                   device=device,
                    centre=tuple(np.mean(g.centres, axis=0)),
                    box=tuple(plot.full_box()))
         sep = run.layers.get("separatrices")

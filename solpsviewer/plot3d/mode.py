@@ -15,6 +15,7 @@ import numpy as np
 from solpspy.qt import QtCore, QtWidgets, opengl_composition, opengl_works, \
     remote_display
 from solpspy import theme
+from .. import devices
 from ..output import printfig
 from ..panels.layers import left_form
 from ..panels.view3d import Options3D
@@ -50,7 +51,12 @@ class Mode3D(QtCore.QObject):
             "Run movies)")
         self.menu.currentIndexChanged.connect(lambda *_: self.apply())
         self.box = QtWidgets.QGroupBox("Plot")
-        left_form(self.box).addRow("View", self.menu)
+        form = left_form(self.box)
+        form.addRow("View", self.menu)
+        self.device_check = QtWidgets.QCheckBox()   # a device's switch
+        self.device_check.toggled.connect(self._device_shown)
+        form.addRow(self.device_check)
+        form.setRowVisible(self.device_check, False)
         if sys.platform == "darwin" and \
                 importlib.util.find_spec("pyvistaqt") is not None and \
                 QtWidgets.QApplication.platformName() not in ("offscreen",
@@ -80,6 +86,7 @@ class Mode3D(QtCore.QObject):
         o.view.save.connect(self._save)
         o.groups.factor.connect(lambda g, f: self._call("set_factor", g, f))
         o.groups.band.connect(self.follow)
+        o.groups.option.connect(self._device_option)
         o.tracers.changed.connect(self._tracers)
         o.tracers.draw.connect(self.draw_line)
         o.tracers.draw2d.connect(self.draw_line_2d)
@@ -95,6 +102,39 @@ class Mode3D(QtCore.QObject):
         t.setInterval(ms)
         t.timeout.connect(slot)
         return t
+
+    def set_device(self, run):
+        """The check box of the switch of the device of run (devices.py),
+        under View, or none."""
+        switch = getattr(devices.extension(run), "switch", None)
+        if switch:
+            self.device_check.setText(switch[0])
+            self.device_check.setToolTip(switch[1])
+        self.box.layout().setRowVisible(self.device_check, bool(switch))
+
+    def _device_shown(self, on):
+        """The graphics of the device on or off: the 2D structure and the
+        3D scene built again (those of any device when off)."""
+        devices.SHOWN[0] = bool(on)
+        plot = self.tab.plot
+        if plot.run is not None and "structure" in plot.layer_styles:
+            plot._build_layer("structure")
+            self.tab.canvas.draw_idle()
+        self.data._machine = None
+        if self.view is not None:
+            self.view.scene.keys = {}
+        self.follow()
+
+    def _device_option(self, key, on):
+        """An option of the device of the run (devices.py) changed: its
+        parts built again."""
+        device = devices.extension(self.tab.run)
+        if device is None:
+            return
+        device.set_option(key, on)
+        if self.view is not None:
+            self.view.scene.keys.pop("machine", None)
+        self.follow()
 
     def _call(self, name, *args, **kw):
         if self.view is not None:
@@ -270,6 +310,13 @@ class Mode3D(QtCore.QObject):
         tab = self.tab
         self.data.want(tab)
         snap = self.data.snapshot(tab)
+        device = snap.device
+        if device is not None:          # its groups (coils) before the
+            groups = self.options.groups    # scene: 0 % not drawn
+            groups.add_groups(device.groups3d)
+            for g, _ in device.groups3d:
+                self.view.scene.off_at_zero.add(g)
+                self.view.scene.factor[g] = groups.sliders[g].value() / 100.0
         z0, z1 = self._grid_heights()
         self.view.show_snapshot(snap, self.sector(), theme.is_dark(),
                                 self.options.view.heights(z0, z1))
@@ -285,6 +332,11 @@ class Mode3D(QtCore.QObject):
                         ("Field lines", _magnetic(snap))):
             if part is not None:
                 shown.add(g)
+        if device is not None:          # its own groups (coils)
+            shown.update(g for g, _ in device.groups3d)
+        self.options.groups.set_options(
+            device.options3d if device is not None else [],
+            device.option if device is not None else bool)
         self.options.groups.show_groups(shown, snap.plasma is not None and
                                         tab.run.psimap is not None)
         self.options.tracers.setVisible(snap.vector is not None)

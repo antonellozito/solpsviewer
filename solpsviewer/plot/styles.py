@@ -34,7 +34,7 @@ class LayerStyle:
 LAYERS = {
     "structure": ("Structure", LayerStyle(True, "#000000", 1.0,
                                           fill_style="full",
-                                          fill="#e0e0e0")),
+                                          fill="#969696")),
     "grid": ("B2.5 grid", LayerStyle(True, "#4d4d4d", 0.15)),
     "eirene": ("EIRENE grid", LayerStyle(False, "#8c8c8c", 0.1)),
     "separatrices": ("Separatrices", LayerStyle(True, "#d62728", 1.2)),

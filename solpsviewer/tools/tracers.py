@@ -126,11 +126,14 @@ class Tracers:
     sector or the heights, entering where the magnitude is below floor,
     or at the end of its life, starts again at a random place (never
     where the magnitude is below floor; hidden while there is no such
-    place)."""
+    place); with allowed (points (n, 3): True where they may be, the free
+    space of the vessel of a device), one born or moving elsewhere is
+    hidden and starts again at the next step."""
 
     def __init__(self, field, n, tail, phi0, phi1, rng=None,
                  zlim=(None, None), weight=0.0, fade=0.0, lines=None,
-                 vref=1.0, log=True, floor=0.0, low=None, volume=False):
+                 vref=1.0, log=True, floor=0.0, low=None, volume=False,
+                 allowed=None):
         self.field, self.n, self.tail = field, n, max(int(tail), 2)
         self.phi0, self.phi1 = phi0, phi1
         self.zlim = zlim                # heights kept (vertical cut)
@@ -141,6 +144,7 @@ class Tracers:
         self.floor = floor or 0.0       # no tracer where |v| is below it
         self.low = low                  # the colour scale: log from low
         self.volume = volume            # births even over the volume
+        self.allowed = allowed          # where they may be (None: all)
         self.wrap = abs(phi1 - phi0) >= 2.0 * np.pi - 1e-9
         self.rng = rng or np.random.default_rng(1)
         self.r, self.z = np.zeros(n), np.zeros(n)
@@ -171,6 +175,10 @@ class Tracers:
                                                  self.age[idx]))
         self.hist[:, idx, :] = np.column_stack(v3.cartesian(
             self.r[idx], self.z[idx], self.phi[idx]))[None]
+        if self.allowed is not None:    # born behind the vessel: hidden,
+            bad = idx[~self.allowed(self.hist[0, idx])]     # again next
+            self.r[bad] = self.z[bad] = np.nan              # step
+            self.hist[:, bad, :] = np.nan
 
     def _dir(self, r, z):
         vr, vz, vp = self.field.at(r, z)
@@ -263,6 +271,8 @@ class Tracers:
         self.hist[1:] = self.hist[:-1]
         self.hist[0] = np.column_stack(v3.cartesian(self.r, self.z,
                                                     self.phi))
+        if self.allowed is not None:    # moved behind the vessel
+            out |= ~self.allowed(self.hist[0])
         self.respawn(np.flatnonzero(out))
 
     def edges(self):

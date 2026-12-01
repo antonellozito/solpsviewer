@@ -89,6 +89,7 @@ class View3D(QtWidgets.QWidget):
         if dark != self.dark:           # bars and background of the theme
             self.dark = dark
             self.scene.text = TEXT[dark]
+            self.scene.dark = dark      # colours of a device's parts
             self.scene.keys = {}
         self.pl.set_background(snap.background)
         moved = sector is not None and sector != self.scene.sector
@@ -101,7 +102,13 @@ class View3D(QtWidgets.QWidget):
         self.render()
 
     def set_factor(self, group, f):
-        self.scene.set_factor(group, f)
+        sc = self.scene
+        was = sc.factor.get(group, 1.0)
+        sc.set_factor(group, f)
+        if group in sc.off_at_zero and (was <= 0.0) != (f <= 0.0) and \
+                sc.snap is not None:    # a device's group on or off
+            sc.keys.pop("machine", None)
+            sc.update(sc.snap)
         self._anti_aliasing()
         self.render()
 

@@ -12,11 +12,14 @@ from matplotlib.markers import MarkerStyle
 from matplotlib.transforms import IdentityTransform, offset_copy
 
 from solpspy import theme
+from .. import devices
 from . import magnetic, shapes
 from ..tools import flow, smooth
 from .scalar import node_values
 from .styles import FILL_ZORDER, HATCH, ZORDER, PlotStyle, cmap_for, \
     norm_for
+
+DEVICE_ZORDER = FILL_ZORDER + 0.02   # over the fill, under the lines
 
 MAGNETIC = ("directions", "stagnation")    # drawn again for a new style
 
@@ -118,6 +121,10 @@ class LayerMixin:
             seg = structure(run)
             if len(seg):
                 polys = shapes.solid(seg, run.geometry.centres)
+                device = devices.graphics(run)     # parts it draws itself
+                if device is not None:
+                    polys = [p for k, p in enumerate(polys)
+                             if k not in device.covers]
                 art = [LineCollection(seg.reshape(-1, 2, 2))] + (
                     [PolyCollection(polys)] if polys else [])
         elif key in ("separatrices", "targets", "midplanes"):
@@ -156,6 +163,12 @@ class LayerMixin:
         elif key == "structure" and art is not None:    # lines and fill
             for a in art:
                 self.ax.add_collection(a, autolim=False)
+            device = devices.graphics(run)     # the device's drawing of
+            if device is not None:              # its parts, over the fill
+                for a in device.draw2d(self.ax, theme.is_dark(),
+                                       DEVICE_ZORDER):
+                    a.device_part = True
+                    art.append(a)
         if art is not None:
             self.layer_artists[key] = art
             self._restyle(key)
@@ -240,9 +253,12 @@ class LayerMixin:
                        linewidth=st.width, linestyle=st.style,
                        alpha=st.alpha, visible=st.visible,
                        zorder=ZORDER[key])
-            fill = theme.rgb(st.fill or "#e0e0e0")
+            fill = theme.rgb(st.fill or "#969696")
             hatched = st.fill_style == "pattern"
             for a in art[1:]:
+                if getattr(a, "device_part", False):    # its own style
+                    a.set(visible=st.visible)
+                    continue
                 a.set(facecolor="none" if hatched else fill,
                       edgecolor=fill if hatched else "none", linewidth=0.0,
                       hatch=HATCH if hatched else None, alpha=st.alpha,

@@ -11,7 +11,7 @@ from dataclasses import replace
 import numpy as np
 from matplotlib.figure import Figure
 
-from . import catalog, emission, presets, runstate
+from . import catalog, devices, emission, presets, runstate
 from solpspy import scaling, theme
 from .expression import ExpressionError
 from .plot.canvas import Plot2D
@@ -27,7 +27,7 @@ from .panels.calculator import CalculatorDialog
 from .panels.quantity import QuantityPanel
 from .plot3d.mode import Mode3D
 from .panels.species import ALL, SUM, chosen_columns, column_names
-from .panels.timebox import BALANCES, IMAS, PAGES, TRACING
+from .panels.timebox import AUG, BALANCES, IMAS, PAGES, TRACING
 from .output.actions import TabOutput
 from .output.movie import MovieFrames
 from .tools import cellfiles, equilibrium, inspect, regions, splits
@@ -199,6 +199,8 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.quantity.page_slot.addWidget(self.tracing.page)
         self.quantity.page_slot.addWidget(self.balance.page)
         self.quantity.page_slot.addWidget(self.imas.page)
+        self.device_page = QtWidgets.QWidget()  # the AUG tab: empty
+        self.quantity.page_slot.addWidget(self.device_page)
         self.quantity.show_page(None)
         options = QtWidgets.QWidget()   # the View menu (2D, 3D) over them
         ol = QtWidgets.QVBoxLayout(options)
@@ -300,6 +302,8 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.imas.set_run(run)
         self.time_box.set_imas(self.imas.ok(), self.imas.why,
                                self.imas.present())
+        self.time_box.set_device(devices.recognise(run) == "AUG")
+        self.mode3d.set_device(run)     # its switch under View
         self._tab = self.time_box.source.currentIndex()
         self._tab_plot = {}             # tab -> the quantity plotted there
         self.show_page()
@@ -477,7 +481,8 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
             self.tools.open_statistics(False)
         self.quantity.show_page({TRACING: self.tracing.page,
                                  BALANCES: self.balance.page,
-                                 IMAS: self.imas.page}.get(page))
+                                 IMAS: self.imas.page,
+                                 AUG: self.device_page}.get(page))
         self.balance.set_shown(page == BALANCES)
         self.tracing.set_shown(page == TRACING)
         self.imas.set_shown(page == IMAS)

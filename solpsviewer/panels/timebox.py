@@ -28,9 +28,11 @@ TABS = (("Final state", "The final state of the run (b2fstate)"),
         ("Balances", "Parallel and radial balances of volumes picked on "
          "the plot, from balance.nc (the final state shown)"),
         ("IMAS", "The run against an IMAS data entry (of IMASDIR or a "
-         "folder, possibly of another device): scalars and profiles"))
-TRACING, MOVIES, BALANCES, IMAS = 1, 2, 3, 4    # indices of the tabs
-PAGES = (TRACING, BALANCES, IMAS)   # tabs with a page of their own
+         "folder, possibly of another device): scalars and profiles"),
+        ("AUG", "ASDEX Upgrade: the run with the data of the device "
+         "(pyaug)"))
+TRACING, MOVIES, BALANCES, IMAS, AUG = 1, 2, 3, 4, 5  # indices of the tabs
+PAGES = (TRACING, BALANCES, IMAS, AUG)  # tabs with a page of their own
 
 
 class FrameBox(QtWidgets.QWidget):
@@ -493,6 +495,7 @@ class TimeBox(FrameBox):
         self.set_movies({})
         self.set_tracing(False, "no run")
         self.set_balances(False, "no run")
+        self.set_device(False)
 
     def active(self):
         return self.movie()
@@ -527,8 +530,8 @@ class TimeBox(FrameBox):
         return self.source.currentIndex() == TRACING
 
     def page(self):
-        """The tab with a page of its own shown (TRACING, BALANCES, IMAS),
-        or None."""
+        """The tab with a page of its own shown (TRACING, BALANCES, IMAS,
+        AUG), or None."""
         i = self.source.currentIndex()
         return i if i in PAGES else None
 
@@ -545,6 +548,13 @@ class TimeBox(FrameBox):
         self.source.setTabEnabled(TRACING, ok)
         self.source.setTabToolTip(TRACING, TABS[TRACING][1] if ok else
                                   "No run tracing: " + why)
+
+    def set_device(self, aug):
+        """The AUG tab only for a run of ASDEX Upgrade with pyaug
+        installed (devices.recognise); else hidden."""
+        if not aug and self.source.currentIndex() == AUG:
+            self.source.setCurrentIndex(0)
+        self.source.setTabVisible(AUG, aug)
 
     def set_imas(self, ok, why="", present=True):
         """The IMAS tab only with an IMAS environment (present; else hidden,
