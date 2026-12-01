@@ -239,10 +239,64 @@ def fan_triangles(nv):
     return np.column_stack((first, first + k + 1, first + k + 2)), cell
 
 
+def _area2(a, b, c):
+    """Twice the signed areas of the triangles (a, b, c) of points (..., 2)."""
+    return (b[..., 0] - a[..., 0]) * (c[..., 1] - a[..., 1]) - \
+        (c[..., 0] - a[..., 0]) * (b[..., 1] - a[..., 1])
+
+
+def ear_triangles(p):
+    """Triangles (index triples into p) of a simple polygon p (n, 2), cut
+    off ear by ear (a concave cell, where a fan from its first corner
+    would leave the cell); None when it is not simple."""
+    n = len(p)
+    turn = np.sign(np.sum(_area2(p[0], p[1:-1], p[2:])))
+    idx, out = list(range(n)), []
+    while len(idx) > 3:
+        for k in range(len(idx)):
+            a, b, c = idx[k - 1], idx[k], idx[(k + 1) % len(idx)]
+            if np.sign(_area2(p[a], p[b], p[c])) != turn:
+                continue                # reflex corner or flat
+            rest = [i for i in idx if i not in (a, b, c)]
+            q = p[rest]
+            if len(q) and np.any(
+                    (np.sign(_area2(p[a], p[b], q)) == turn) &
+                    (np.sign(_area2(p[b], p[c], q)) == turn) &
+                    (np.sign(_area2(p[c], p[a], q)) == turn)):
+                continue                # another corner inside the ear
+            out.append((a, b, c))
+            idx.pop(k)
+            break
+        else:
+            return None
+    return out + [tuple(idx)]
+
+
+def cell_triangles(vx, vlist, nv):
+    """Triangles (rows of vlist) of the cells and the cell of each: a fan
+    from the first corner, cut ear by ear for the concave cells (a fan
+    with triangles of both orientations)."""
+    pos, cell = fan_triangles(nv)
+    if not len(pos):
+        return pos, cell
+    p = vx[vlist[pos]]
+    a = _area2(p[:, 0], p[:, 1], p[:, 2])
+    span = np.ptp(vx, axis=0).max() or 1.0
+    sign = np.where(np.abs(a) > 1e-12 * span ** 2, np.sign(a), 0)
+    pos_c = np.bincount(cell, sign > 0, len(nv))
+    neg_c = np.bincount(cell, sign < 0, len(nv))
+    starts = np.concatenate(([0], np.cumsum(nv)[:-1]))
+    for c in np.flatnonzero((pos_c > 0) & (neg_c > 0)):
+        ears = ear_triangles(vx[vlist[starts[c]:starts[c] + nv[c]]])
+        if ears is not None:
+            pos[cell == c] = starts[c] + np.asarray(ears)
+    return pos, cell
+
+
 def make_geometry(m):
     vx = np.column_stack((m.vxX, m.vxY)).astype(float)
     vlist = np.asarray(m.vlist) - 1
-    pos, cell = fan_triangles(m.nv)
+    pos, cell = cell_triangles(vx, vlist, np.asarray(m.nv))
     offsets = np.cumsum(m.nv)[:-1]
     polygons = np.split(vx[vlist], offsets)
     span = np.ptp(vx, axis=0).max() if len(vx) else 1.0
