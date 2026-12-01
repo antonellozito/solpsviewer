@@ -66,7 +66,7 @@ class Mode3D(QtCore.QObject):
         self.data.changed.connect(self.follow)
         self.view = None
         self.last = None                # plasma, vector, wall: chosen last
-        self.band_run = None            # the run of the band of rho_p
+        self.band_run = None            # (run, triangles) of the band
         self._missing = False           # no line for the tracers, said
         self.drawing = False            # the 2D plot shown to draw a line
         self.ends = None                # the ends clicked on the 3D view
@@ -226,15 +226,20 @@ class Mode3D(QtCore.QObject):
     # ------------------------------------------------------------ scene
     def rho_band(self):
         """(min, max) rho_p of the plasma quantity, None without rzpsi.dat;
-        at first those of the B2.5 grid."""
+        at first those of the B2.5 grid and the EIRENE triangles together
+        (a quantity on either drawn whole)."""
         run = self.tab.run
         if run is None or run.psimap is None:
             return None
         g = self.options.groups
-        if self.band_run is not run:
-            self.band_run = run
-            rho = np.asarray(run.psimap.rhop(run.geometry.vx[:, 0],
-                                             run.geometry.vx[:, 1]), float)
+        t = run.trimesh
+        if self.band_run != (run, t is not None):
+            self.band_run = (run, t is not None)
+            r, z = run.geometry.vx[:, 0], run.geometry.vx[:, 1]
+            if t is not None:
+                r = np.concatenate((r, np.asarray(t.x, float)))
+                z = np.concatenate((z, np.asarray(t.y, float)))
+            rho = np.asarray(run.psimap.rhop(r, z), float)
             rho = rho[np.isfinite(rho)]
             if rho.size:
                 g.set_band(np.floor(rho.min() * 1e3) / 1e3,

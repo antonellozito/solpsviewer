@@ -5,6 +5,7 @@ and an empty placeholder when nothing is plotted."""
 
 from dataclasses import replace
 
+import re
 import numpy as np
 from matplotlib.colors import LogNorm, SymLogNorm
 from matplotlib.ticker import LogFormatterSciNotation, LogLocator, MaxNLocator
@@ -201,7 +202,8 @@ class TextMixin:
                                                          1.0), colors=color)
         bar.outline.set_edgecolor(color)
         bar.set_label("")
-        text = labels.any_to_mathtext(label or "")
+        text = labels.any_to_mathtext(re.sub(      # plain units: m^-2 too
+            r"\^(-?\d+)", r"^{\1}", label or ""))
         if text.strip():            # smaller if longer than the bar
             box = bar.ax.get_position()
             w, h = self.inches() * 72.0

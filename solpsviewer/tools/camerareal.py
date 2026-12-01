@@ -271,6 +271,8 @@ class PixelSpectrum(Scaled, QtWidgets.QWidget):
         export.clicked.connect(lambda *_: self.view.export())
         self.text = QtWidgets.QLabel()
         self.text.setWordWrap(True)
+        self.text.setSizePolicy(QtWidgets.QSizePolicy.Ignored,  # no wider
+                                QtWidgets.QSizePolicy.Preferred)  # window
         row = QtWidgets.QHBoxLayout()
         row.addWidget(self.text, 1)
         row.addWidget(save)
@@ -290,6 +292,21 @@ class PixelSpectrum(Scaled, QtWidgets.QWidget):
     def refresh_theme(self):
         if self.view.draw is not None:
             self.view.apply_theme()
+
+    def _fit(self):
+        """The window as tall as its content at its width: the text above
+        (longer with Line shapes) changes the height of the window, never
+        the plot (its size follows the width); the new aspect kept."""
+        lay = self.layout()
+        lay.activate()
+        w = self.width()
+        need = lay.heightForWidth(w) if lay.hasHeightForWidth() else \
+            lay.sizeHint().height()
+        if abs(need - self.height()) > 1:
+            self._aspect = w / max(need, 1)
+            self._sizing = True
+            self.resize(w, need)
+            self._sizing = False
 
     def options(self):
         """(instrument width nm, continua) with Line shapes, else None."""
@@ -347,6 +364,7 @@ class PixelSpectrum(Scaled, QtWidgets.QWidget):
                              space=False, name="pixel_spectrum")
         self.show()
         self.raise_()
+        self.refit()                    # the height of the new text
 
 
 def _shaped_figure(shaped, title, unit, wl, y, filt, band):
