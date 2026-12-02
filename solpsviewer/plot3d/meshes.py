@@ -61,6 +61,16 @@ def plane(points, triangles, values, rho=None, band=None):
     return m
 
 
+def along(plane2d, line):
+    """The values of the poloidal plane (plane) at the points (n, 2) of a
+    line (NaN off the plane)."""
+    line = np.asarray(line, float)
+    probe = pv.PolyData(np.column_stack((line, np.zeros(len(line))))
+                        ).sample(plane2d)
+    return np.where(probe.point_data["vtkValidPointMask"] > 0,
+                    probe.point_data["values"], np.nan).astype(float)
+
+
 def field(plane2d, phi):
     """A plane of the poloidal plane (plane) on the plane at phi."""
     m = plane2d.copy()

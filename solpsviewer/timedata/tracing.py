@@ -3,17 +3,19 @@ the run directory (each tab of the page only with its files), the plots of
 the quantity chosen in each tab (the profiles and chords at the position
 of the slider), and its place glowing on the 2D plot; the time traces and
 the profiles and the tallies (b2tallies.nc: volume and face regions) of
-the place clicked on the plot."""
+the place clicked on the plot; the quantity chosen on the 2D plot too
+(onplot)."""
 
 import numpy as np
 
 from solpspy.b2plot import labels
 from solpspy.qt import QtWidgets, Qt
 from ..panels.species import chosen_columns, column_names
+from ..panels.timebox import TRACING
 from ..tools import cellfiles, chordplots, inspect, measure
 from ..tools.sections import LOOK
 from ..tools.wallprofile import target_names, two_divertors
-from . import b2time, plots, traces
+from . import b2time, onplot, plots, traces
 from .b2time import AREA_TEXT, B2Time
 from .chords import AMU, GROUPS as CHORD_GROUPS, TRIANGLES, ChordFile, \
     line_sums, ordered
@@ -147,6 +149,8 @@ class RunTracing:
                                       len(tl.times) if tl else 1))
         page.parts["chord"].set_items([], always=CHORD_TABLE)   # a click
         times = {B2TIME: b.times} if b else {}
+        if tl is not None:
+            times[TALLIES] = tl.times
         times.update((n, f.times) for n, f in self.chords.items())
         page.frames.set_times(times, B2TIME)
         self._fill_sets()
@@ -216,9 +220,9 @@ class RunTracing:
             return
         part, key = self.page.part(), self.page.key()
         item = part.current
-        if key not in ("trace", "vtally", "stally"):
-            self._file(item.file if item is not None else B2TIME if
-                       key != "chord" else next(iter(self.chords), None))
+        self._file(B2TIME if key == "trace" else TALLIES if key in TALLY
+                   else item.file if item is not None else B2TIME if
+                   key != "chord" else next(iter(self.chords), None))
         try:
             if key == "trace":
                 self._trace(part, item)
@@ -234,6 +238,36 @@ class RunTracing:
         except ERRORS as err:
             part.show_plot(False, "Cannot read %s: %s" % (
                 item.name if item is not None else "the file", err))
+        self._on_plot(key, item)
+        self.redraw_marks()             # the cells filled or not
+
+    def _on_plot(self, key, item):
+        """The quantity chosen on the 2D plot too (onplot.what), of the
+        species chosen for it, at the frames shown (those of the movie
+        files at the same times)."""
+        plasma, vector, regions = onplot.what(key, item,
+                                              self.tally_place.get(key))
+        species = self.page.part().species.text() if item is not None \
+            and item.dim else ""
+        self.tab.show_on_plot(TRACING, plasma, vector, regions, species,
+                              self._frames_shown())
+
+    def _frames_shown(self):
+        """(times, standard deviation, reference times) of the frames
+        shown on the page (of the file of the tab shown), or None."""
+        box = self.page.frames
+        t = box.times.get(box.file, [])
+        if not t:
+            return None
+        ref = box.reference()
+        return ([t[k - 1] for k in box.frame_list()], box.key() == "std",
+                [t[k - 1] for k in range(ref[0], ref[1] + 1)] if
+                isinstance(ref, tuple) else None)
+
+    def _frame_times(self):
+        """The times of the frames shown, marked on the time traces."""
+        f = self._frames_shown()
+        return f[0] if f else None
 
     def _mark(self, key, places=False, **what):
         """The marks of what (Marks.show, with places Marks.places), again
@@ -342,7 +376,7 @@ class RunTracing:
             for name, c in each for label, y in traces.curves(b, item, c)]
         draw, header, rows, text = plots.time_trace(
             b.times, curves, box.key(), box.window.value(),
-            item.title(species), item.unit)
+            item.title(species), item.unit, self._frame_times())
         part.view.set_figure(draw, header, rows, name=item.label)
         part.show_plot(True, text)
 
@@ -537,7 +571,7 @@ class RunTracing:
             (name, tl.curves(item, c)[0][1]) for name, c in each]
         draw, header, rows, text = plots.time_trace(
             tl.times, curves, box.key(), box.window.value(),
-            item.title(species), item.unit)
+            item.title(species), item.unit, self._frame_times())
         part.view.set_figure(draw, header, rows, name=item.label + "_" +
                              item.place)
         part.show_plot(True, text)
@@ -585,10 +619,12 @@ class RunTracing:
             place = self.tally_place.get(key)
             keys = tl.regions(TALLY[key])
             shown = [k for k in keys if k in tl.shapes]
+            fill = self.tab.wanted is None  # its cells: not over a plot
             chosen = (place,) + ((("a" + place),) if key == "vtally" and
-                                 place != WHOLE else ()) if place else ()
+                                 place != WHOLE and fill else ()) \
+                if place else ()
             if place == WHOLE:          # the whole plasma: every region
-                chosen = tuple("a" + k for k in shown)
+                chosen = tuple("a" + k for k in shown) if fill else ()
             names = []                  # the regions without their names
             hover = self.hover
             if key == "vtally" and hover and "a" + hover in tl.shapes:

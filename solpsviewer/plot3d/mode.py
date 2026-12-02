@@ -1,5 +1,5 @@
 """The 3D view of the 2D tab: the View menu of the Plot group (2D or 3D;
-3D in Final state and Run movies only), the view in the place of the 2D
+3D in Final state, Run movies and the tab of the device of the run), the view in the place of the 2D
 plot and of the plot commands, its options in the right column (those of
 the 2D plot alone hidden, the grid layers greyed out), the scene following
 what the tab shows (the 2D plot is still drawn, hidden): one of the
@@ -145,7 +145,8 @@ class Mode3D(QtCore.QObject):
 
     # ------------------------------------------------------------- mode
     def set_allowed(self, ok):
-        """The View menu enabled (Final state, Run movies) or not; the 2D
+        """The View menu enabled (Final state, Run movies, the device tab)
+        or not; the 2D
         plot shown while it is not."""
         self.menu.setEnabled(bool(ok))
         self.apply()
@@ -329,6 +330,7 @@ class Mode3D(QtCore.QObject):
                         ("Wall quantity", snap.wall),
                         ("Tracers", snap.vector),
                         ("Chords", snap.chords or None),
+                        ("Lines of sight", snap.sightlines or None),
                         ("Field lines", _magnetic(snap))):
             if part is not None:
                 shown.add(g)

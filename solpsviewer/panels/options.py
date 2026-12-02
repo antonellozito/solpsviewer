@@ -134,6 +134,22 @@ class RegionsMenu(QtWidgets.QWidget):
             self.checks.append(c)
         self._label()
 
+    def shown(self):
+        """The regions checked."""
+        return tuple(c.region for c in self.checks if c.isChecked())
+
+    def set_shown(self, regions):
+        """Only these regions checked (None: all), changed emitted once
+        if any check changed."""
+        new = [regions is None or c.region in regions for c in self.checks]
+        if new == [c.isChecked() for c in self.checks]:
+            return
+        for c, on in zip(self.checks, new):
+            c.blockSignals(True)
+            c.setChecked(on)
+            c.blockSignals(False)
+        self._toggled()
+
     def _toggled(self, *_):
         self._label()
         self.changed.emit()

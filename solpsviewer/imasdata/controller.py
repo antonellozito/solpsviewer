@@ -851,7 +851,7 @@ class ImasTab:
         else:                           # rho_p first where both know it
             target = str(where[1]).startswith("target: ")
             if self._rho_ok():
-                combo.addItem("rho_p", "rho")
+                combo.addItem("ρₚ", "rho")
             combo.addItem("Distance from the strike point (m)" if target
                           else "Distance from the separatrix (m)",
                           "distance")

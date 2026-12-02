@@ -21,7 +21,7 @@ from matplotlib.ticker import LogFormatterSciNotation
 from solpspy import theme
 from ..output import printfig
 from ..panels.glyphs import CmapChooser, LineStyleChooser, MarkerChooser, \
-    WidthChooser
+    ShortChooser, SizeChooser, WidthChooser
 from ..panels.layers import ColorButton
 from ..panels.plotarea import ScaledCanvas
 from solpspy.scaling import Navigator, Number, squeezable
@@ -45,6 +45,7 @@ OTHER = 0.2                         # width, marker size: frames not shown
 OTHER_ALPHA = 0.6                   # opacity of their lines
 STACK_ALPHA = 0.6                   # bands of stacked parts
 WRAP = 20                           # longer names of bands: two rows
+MENUS = 6                           # column of the first menu of a curve
 ALL_WIDTH = 0.5                     # profiles of all the frames at first
 NOW_COLOURS = ("#000000", "#000000")    # the profile shown at first (|v|,
 NOW_STYLES = ("-", "--")                # v·n), thick
@@ -177,7 +178,16 @@ class FigureOptions(QtWidgets.QGroupBox):
     shown a fifth as large; with the profiles of all the frames ("frames")
     per curve a row All (colour map along the frames, line style and
     width, 60 percent opaque) and a row Current (the profile shown, black
-    and thick at first); changed() after each choice."""
+    and thick at first); a curve of markers alone (its line points True)
+    with its marker and marker size under the line style and width of the
+    others, then
+    the menus it asks for (its line menus: (key, tip, ((text, data), ...),
+    data at first); items (text, data, short): short shown when closed), read with choice(name, key); a line without markers
+    (no_marker True) without the marker menu (its menus each as wide as two
+    when there are curves of markers alone); a curve that may be moved
+    (movable True) with arrows that move its row up or down among the
+    others that may (order(): their names in the order of the rows, which
+    the figure draws them in); changed() after each choice."""
 
     def __init__(self, changed, parent=None):
         super().__init__("Plot options", parent)
@@ -185,13 +195,16 @@ class FigureOptions(QtWidgets.QGroupBox):
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(6, 6, 6, 6)
         self.grid = QtWidgets.QGridLayout()     # the curves or the bars
-        self.grid.setColumnStretch(6, 1)
+        self.grid.setColumnStretch(MENUS + 4, 1)
         axes = QtWidgets.QGridLayout()          # the axes, compact
         axes.setColumnStretch(6, 1)
         lay.addLayout(self.grid)
         lay.addLayout(axes)
         self.curves = []        # (name, colour, style, width, marker,
         #                         smooth: a check box on a profile or None)
+        self.menus = {}         # {name: {key: menu}} the curves ask for
+        self.placed = []        # per row: [(widget, column, span)]
+        self.movable = set()    # names of the rows with arrows
         self.space = False      # the figure is a profile along a line
         self.rows_space = False
         self.bars = ColorButton(HIST)
@@ -297,7 +310,14 @@ class FigureOptions(QtWidgets.QGroupBox):
                 if w not in (self.bars, self.bins):
                     w.deleteLater()
         self.curves = []
+        self.menus = {}
+        self.placed, self.movable = [], set()
+        self.sizes = {}                 # {name: marker size} of markers alone
         line = base == "line"           # sums: markers only
+        spread = any(getattr(ln, "points", False) for ln in lines)
+        for c in range(2, MENUS):       # curves of markers: their four
+            self.grid.setColumnStretch(c, int(spread))  # menus as wide
+        self.grid.setColumnStretch(MENUS + 4, int(not spread))
         for r, (name, ln) in enumerate(zip(names, lines)):
             every = kind == "sumframes" or kind == "frames" and r % 2 == 0
             now = kind == "frames" and r % 2 == 1
@@ -324,10 +344,13 @@ class FigureOptions(QtWidgets.QGroupBox):
                                   "profile (peaks and holes kept; the "
                                   "values exported are those computed)")
                 smooth.toggled.connect(lambda *_: self.changed())
+            points = getattr(ln, "points", False)   # markers alone
             row = (name, colour,
-                   LineStyleChooser(style, with_none=True) if line else None,
-                   WidthChooser(width) if line else None,
-                   None if every and kind == "frames" else
+                   LineStyleChooser(style, with_none=True) if line and
+                   not points else None,
+                   WidthChooser(width) if line and not points else None,
+                   None if every and kind == "frames" or
+                   getattr(ln, "no_marker", False) else
                    MarkerChooser(str(ln.get_marker())), smooth)
             for w in row[2:5]:
                 if w is not None:
@@ -338,9 +361,63 @@ class FigureOptions(QtWidgets.QGroupBox):
                 k = min((i for i, c in enumerate(name) if c == " "),
                         key=lambda i: abs(i - len(name) // 2))
                 text = name[:k] + "\n" + name[k + 1:]
-            self.grid.addWidget(QtWidgets.QLabel(text), r, 0)
-            for c, w in enumerate([w for w in row[1:] if w is not None], 1):
-                self.grid.addWidget(w, r, c)
+            placed = [(QtWidgets.QLabel(text), 0, 1)]
+            if points:                  # marker and size under style, width
+                size = SizeChooser(ln.get_markersize(), tip="Marker size (pt)")
+                size.currentIndexChanged.connect(lambda *_: self.changed())
+                self.sizes[name] = size
+                placed += [(colour, 1, 1), (row[4], 2, 1), (size, 3, 1)]
+            elif spread and getattr(ln, "no_marker", False):
+                ws = [w for w in row[2:] if w is not None]  # as wide as two
+                placed += [(colour, 1, 1)] + [  # of the rows of markers
+                    (w, 2 + 2 * k, 2) for k, w in enumerate(ws)]
+            else:
+                placed += [(w, c, 1) for c, w in enumerate(
+                    [w for w in row[1:] if w is not None], 1)]
+            self.menus[name] = {}
+            for c, (key, tip, items, first) in enumerate(
+                    getattr(ln, "menus", ()), 4 if points else MENUS):
+                if all(len(item) > 2 for item in items):  # short closed
+                    menu = ShortChooser(items)
+                else:
+                    menu = QtWidgets.QComboBox()
+                    for item, data, *_ in items:
+                        menu.addItem(item, data)
+                menu.setCurrentIndex(max(menu.findData(first), 0))
+                menu.setToolTip(tip)
+                menu.currentIndexChanged.connect(lambda *_: self.changed())
+                placed.append((menu, c, 1))
+                self.menus[name][key] = menu
+            if points:                  # its menus share their columns
+                menus = [row[4], size] + list(self.menus[name].values())
+                wide = max(w.sizeHint().width() for w in menus)
+                for w in menus:         # alike: all as wide, at most that
+                    policy = w.sizePolicy()     # of the widest closed
+                    policy.setHorizontalPolicy(
+                        QtWidgets.QSizePolicy.Ignored)
+                    w.setSizePolicy(policy)
+                    w.setMaximumWidth(max(
+                        x.sizeHint().width() for x in menus
+                        if isinstance(x, ShortChooser)) if any(
+                        isinstance(x, ShortChooser) for x in menus)
+                        else wide)
+            if getattr(ln, "movable", False):   # up or down among the others
+                self.movable.add(name)
+                for c, (arrow, step, tip) in enumerate((
+                        (QtCore.Qt.UpArrow, -1, "Up: drawn over the curves "
+                         "below it"),
+                        (QtCore.Qt.DownArrow, 1, "Down: drawn under the "
+                         "curves above it")), MENUS + 2):
+                    b = QtWidgets.QToolButton()
+                    b.setArrowType(arrow)
+                    b.setAutoRaise(True)
+                    b.setToolTip(tip)
+                    b.clicked.connect(lambda *_, n=name, k=step:
+                                      self.move(n, k))
+                    placed.append((b, c, 1))
+            for w, c, span in placed:
+                self.grid.addWidget(w, r, c, 1, span)
+            self.placed.append(placed)
             self.curves.append(row)
         if kind == "hist":
             for c, w in enumerate((QtWidgets.QLabel("Bars"), self.bars,
@@ -356,6 +433,34 @@ class FigureOptions(QtWidgets.QGroupBox):
                          kind != "spectrum")
         for w in self.xrow + [self.show_grid]:  # sums: the y axis only
             w.setVisible(base != "sums")
+
+    def order(self):
+        """The names of the rows that may be moved, in their order."""
+        return [row[0] for row in self.curves if row[0] in self.movable]
+
+    def move(self, name, step):
+        """The row of name up (step -1) or down (1) past the next row that
+        may be moved, its choices kept; the figure drawn again."""
+        rows = [i for i, row in enumerate(self.curves)
+                if row[0] in self.movable]
+        i = next(i for i, row in enumerate(self.curves) if row[0] == name)
+        k = rows.index(i) + step
+        if not 0 <= k < len(rows):
+            return
+        j = rows[k]
+        for seq in (self.curves, self.placed):
+            seq[i], seq[j] = seq[j], seq[i]
+        for r in (i, j):                # the two rows swapped in the grid
+            for w, c, span in self.placed[r]:
+                self.grid.removeWidget(w)
+                self.grid.addWidget(w, r, c, 1, span)
+        self.changed()
+
+    def choice(self, name, key):
+        """The data chosen in the menu key of the curve name (None: no
+        such menu yet)."""
+        menu = self.menus.get(name, {}).get(key)
+        return None if menu is None else menu.currentData()
 
     def apply(self, ax):
         """The choices on the axes drawn (the curves in order)."""
@@ -403,14 +508,17 @@ class FigureOptions(QtWidgets.QGroupBox):
                              OTHER_ALPHA)
                 ln.set_zorder(2.5 if shown else 2.0)
             lines = []
-        for (_, colour, style, width, marker, smooth), ln in zip(
+        for (name, colour, style, width, marker, smooth), ln in zip(
                 self.curves, lines):
+            if name in self.sizes:
+                ln.set_markersize(self.sizes[name].value())
             _smooth(ln, smooth)
             ln.set_gid(colour.color())
             if style is not None:
                 ln.set_linestyle(style.currentData())
                 ln.set_linewidth(width.value())
-            ln.set_marker(marker.currentData())
+            if marker is not None:
+                ln.set_marker(marker.currentData())
         for t in list(ax.texts) + list(ax.collections):  # names of lines,
             ln = getattr(t, "line", None)       # bands of stacked parts:
             if ln is not None:                  # their colour
@@ -660,9 +768,10 @@ class FigureView(QtWidgets.QWidget):
         for t in ax.texts:              # names of lines: the colour of theirs
             if getattr(t, "line", None) is not None and t.get_gid():
                 t.set_color(theme.rgb(t.get_gid()))
-        for c in ax.collections:        # bands of stacked parts: theirs
-            if getattr(c, "line", None) is not None and c.get_gid():
-                c.set_facecolor(theme.rgb(c.get_gid()))
+        for c in ax.collections:        # bands of stacked parts, error
+            if getattr(c, "line", None) is not None and c.get_gid():  # bars:
+                (c.set_color if isinstance(c, LineCollection) else  # theirs
+                 c.set_facecolor)(theme.rgb(c.get_gid()))
         for a in lines + list(ax.patches):     # gid: the colour chosen
             line = a in lines
             if a.get_gid() is None:

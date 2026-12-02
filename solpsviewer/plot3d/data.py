@@ -12,6 +12,7 @@ import numpy as np
 from solpspy.qt import QtCore, Signal
 from solpspy import theme
 from .. import devices
+from . import SHELL_RHO
 from ..catalog import Quantity
 from ..model import split_unit
 from ..plot import shapes
@@ -32,6 +33,7 @@ class Snapshot:
     wall_key: object = None
     vector_key: object = None
     chords_key: object = None
+    sightlines_key: object = None
     magnetic_key: object = None
     layers: dict = field(default_factory=dict)
     outer: list = field(default_factory=list)       # vessel, outer loops
@@ -46,10 +48,12 @@ class Snapshot:
     eirene: object = None
     separatrices: list = field(default_factory=list)  # (rho_p, line)
     flux: list = field(default_factory=list)          # (rho_p, line)
+    shells: list = field(default_factory=list)  # (rho_p, line) of SHELL_RHO
     plasma: dict = None
     wall: dict = None
     vector: dict = None
     chords: list = field(default_factory=list)  # (number, end, end, look)
+    sightlines: list = field(default_factory=list)  # of a device page (DeviceHost.lines3d)
     magnetic: dict = None       # field line, directions
     lines: dict = field(default_factory=dict)   # tracer births: polylines
     centre: tuple = (1.0, 0.0)
@@ -267,6 +271,9 @@ class Data3D(QtCore.QObject):
                        for k in births.LINES}
             s.vector_key = s.vector_key + (drawn,)
         self._chords(tab, s)
+        s.sightlines = tab.device_host.lines3d()
+        s.sightlines_key = tuple((k, id(lines), id(places), tuple(sorted(look.items())))
+                                 for k, lines, places, look in s.sightlines)
         s.magnetic, s.magnetic_key = self._magnetic(tab)
         return s
 
@@ -360,6 +367,9 @@ class Data3D(QtCore.QObject):
         out["grid"] = out["eirene"] = None  # the grids: not in 3D
         out["flux"] = _flux_lines(run, st["flux"]) if \
             st["flux"].visible and run.psimap is not None else []
+        out["shells"] = _flux_lines(run, replace(       # transparency mode
+            st["flux"], levels=" ".join(map(str, SHELL_RHO)), rho=True)) \
+            if run.psimap is not None else []
         return out
 
     def _plasma(self, tab, s):

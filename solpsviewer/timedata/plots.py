@@ -65,12 +65,14 @@ def means(t, y, key, window):
                                                    c[starts]) / w
 
 
-def time_trace(t, curves, key, window, title, unit):
+def time_trace(t, curves, key, window, title, unit, at=None):
     """(draw, header, rows, text) of the time traces curves ([(label, y)]:
     one, or the separatrix and the maximum) at the times t: alone ("trace"),
     with their mean and standard deviation over the whole trace ("mean"),
     with their rolling or batch means, or their phase means alone (over
-    the first window)."""
+    the first window); the times at of the frames shown (on the 2D plot)
+    marked: one by a vertical line, consecutive ones by a band, others by
+    a line each (not curves of the plot options)."""
     t = np.asarray(t, float)
     curves = [(label, np.asarray(y, float)) for label, y in curves]
     one = len(curves) == 1
@@ -97,6 +99,7 @@ def time_trace(t, curves, key, window, title, unit):
             ax.set_xlim(span[0], span[-1])
         if len(ax.lines) > 1:
             ax.legend(fontsize="small")
+        _mark_frames(ax, t, at)         # after the legend: not in it
         ax.ticklabel_format(axis="x", style="sci", scilimits=(-2, 4))
         ax.yaxis.set_major_locator(MaxNLocator("auto",
                                                steps=[1, 2, 5, 10]))
@@ -122,6 +125,21 @@ def time_trace(t, curves, key, window, title, unit):
                                   y.mean(), y.std(), u)
         for label, y in curves)
     return draw, header, rows, text[:1].upper() + text[1:]
+
+
+def _mark_frames(ax, t, at):
+    """The frames shown at the times at, over the times t of the trace."""
+    if not at:
+        return
+    at = np.asarray(at, float)
+    k = np.searchsorted(t, at)
+    if len(at) > 1 and len(k) and np.all(np.diff(k) == 1):
+        ax.axvspan(at[0], at[-1], color=SPAN, alpha=0.3, linewidth=0,
+                   zorder=0.5)
+        return
+    for x in at:
+        line = ax.axvline(x, color=SPAN, linewidth=1.0, zorder=0.5)
+        line.frame = (0, False)         # no row of the plot options
 
 
 def minus_reference(a, box):

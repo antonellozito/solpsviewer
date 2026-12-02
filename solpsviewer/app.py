@@ -344,7 +344,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.waiting.setdefault(res.ident, []).append((self.tab2d, want))
             if role not in ("prefetch", "species", "tools", "eqdata",
                             "balance", "frames", "allspecies", "spectrum",
-                            "imas"):
+                            "imas", "device"):
                 self._status("Loading %s\u2026" % q.label)
         else:
             self.tab2d.deliver(want, res)

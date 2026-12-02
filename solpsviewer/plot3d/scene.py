@@ -19,7 +19,7 @@ import numpy as np
 import pyvista as pv
 from matplotlib import colors as mcolors
 
-from . import GROUPS, meshes
+from . import GROUPS, SHELL_RHO, meshes
 from ..plot.styles import LAYERS
 from ..tools import births, fieldlines, revolve
 from ..tools.tracers import FADE, Tracers, colour_range
@@ -45,12 +45,14 @@ def line_width(lay, key):
     base = {"separatrices": SEP_WIDTH, "flux": FLUX_WIDTH}[key]
     return base * lay[key].get("width", LAYERS[key][1].width) / \
         LAYERS[key][1].width
-SHELL_RHO = (0.2, 0.4, 0.6, 0.8, 1.0, 1.015, 1.03, 1.045, 1.06, 1.075,
-             1.09, 1.105)               # shell opacity against rho_p
 SHELL_OPACITY = (0.40, 0.36, 0.32, 0.28, 0.24, 0.22, 0.20, 0.18, 0.16,
-                 0.14, 0.12, 0.10)
+                 0.14, 0.12, 0.10)     # shell opacity against SHELL_RHO
+OPEN = 1.001                    # rho_p above it: open (a separatrix is
+#                                 a little over 1)
 PEELS = (4, 0.12)               # depth peeling: peels, occlusion ratio
 PEELS_ALPHA = (24, 0.0)         # with a transparency mode: exact
+EXACT_GROUPS = ("Plasma quantity", "Wall quantity")     # and with these
+#                                 less than opaque
 PICKED = ("m:solids", "m:caps", "m:walls", "m:targets", "p:", "w:", "d:")
 #                                 the opaque parts the view turns around
 BAR_PIXELS = 96                 # width of a colour bar with its labels
@@ -170,9 +172,20 @@ class Scene3D:
         for name in [n for n in self.actors if n.startswith(prefix)]:
             self.remove(name)
 
+    def _peeling(self):
+        """The see-through layers sorted exactly in the transparency mode
+        and while a quantity is less than opaque (else its cut faces are
+        lost among the shells behind them), else the faster peeling."""
+        exact = getattr(self, "alpha", False) or any(
+            self.factor.get(g, 1.0) < 1.0 for g in EXACT_GROUPS)
+        if exact != getattr(self, "exact", None):
+            self.exact = exact
+            self.pl.enable_depth_peeling(*(PEELS_ALPHA if exact else PEELS))
+
     def set_factor(self, group, f):
         """The opacity of a group (0 to 1), multiplying each actor's."""
         self.factor[group] = f
+        self._peeling()
         for a, g, base in self.actors.values():
             if g == group:
                 (a.GetTextProperty() if hasattr(a, "GetTextProperty")
@@ -198,11 +211,9 @@ class Scene3D:
             self.zcut, self.keys = tuple(zcut), {}
         self.snap = snap
         p0, p1 = self.sector
-        alpha = any((getattr(snap, k) or {}).get("transparent") for k in
-                    ("plasma", "wall", "vector"))
-        if alpha != getattr(self, "alpha", None):  # the transparency mode:
-            self.alpha = alpha                     # layers sorted exactly
-            self.pl.enable_depth_peeling(*(PEELS_ALPHA if alpha else PEELS))
+        self.alpha = any((getattr(snap, k) or {}).get("transparent") for k
+                         in ("plasma", "wall", "vector"))
+        self._peeling()
         for part, key, build in (
                 ("machine", snap.machine_key, self._machine),
                 ("plasma", snap.plasma_key, self._plasma),
@@ -212,6 +223,7 @@ class Scene3D:
                 ("wall", snap.wall_key, self._wall),
                 ("vector", snap.vector_key, self._vector),
                 ("chords", snap.chords_key, self._chords),
+                ("sightlines", snap.sightlines_key, self._sightlines),
                 ("magnetic", (snap.magnetic_key, snap.flux_key),
                  self._magnetic)):
             if self.keys.get(part) != key:
@@ -294,14 +306,23 @@ class Scene3D:
     def _flux(self, s, p0, p1):
         """Separatrices and flux surfaces: their lines on the cut faces,
         each in the colour of its layer (the separatrices over the flux
-        surfaces), and transparent shells in the colour of the flux
-        surfaces (opacity by rho_p, no shell for a separatrix on a flux
-        surface shown), with a plasma quantity too."""
+        surfaces), and transparent shells (opacity by rho_p, no shell for
+        a separatrix on a flux surface shown) in the colour of the flux
+        surfaces, or with a plasma quantity in its colours (its values
+        along the surface). In the transparency mode the open flux
+        surfaces (rho_p > 1) are shells of the quantity of their own, at
+        the rho_p of SHELL_RHO (shown or not as flux surfaces), instead of
+        those of the layer: the quantity is seen through the whole angle
+        shown in the scrape-off layer too."""
         self.remove_part("f:")
-        lay = s.layers
+        lay, q = s.layers, s.plasma
+        alpha = q is not None and q.get("transparent") and bool(s.shells)
         shown = [rho for rho, _ in s.flux] if lay["flux"]["visible"] else []
         spec = dict(smooth_shading=self.smooth, specular=0.6,
                     specular_power=18.0, ambient=0.2, diffuse=0.8)
+        for k, (rho, ln) in enumerate(s.shells if alpha else ()):
+            if rho > OPEN:        # open: its own shells
+                self._shell("f:q%d" % k, rho, ln, q, lay, spec, p0, p1)
         for key, lines, width in (
                 ("separatrices", s.separatrices,
                  line_width(lay, "separatrices")),
@@ -319,13 +340,27 @@ class Scene3D:
                     _offset(a, -4.0, -12.0)
             for k, (rho, ln) in enumerate(lines):
                 if sep and any(abs(f - rho) <= 1e-4 for f in shown) or \
-                        np.hypot(*np.diff(ln, axis=0).T).sum() <= 0.04:
+                        alpha and rho > OPEN:
                     continue
-                op = float(np.interp(rho, SHELL_RHO, SHELL_OPACITY)) if \
-                    np.isfinite(rho) else SHELL_OPACITY[-1]
-                self.add("f:%s%d" % (key, k), meshes.surface([ln], p0, p1),
-                         "Flux surfaces", op, color=lay["flux"]["color"],
-                         **spec)
+                self._shell("f:%s%d" % (key, k), rho, ln, q, lay, spec,
+                            p0, p1)
+
+    def _shell(self, name, rho, ln, q, lay, spec, p0, p1):
+        """The shell of a flux surface line: in the colour of the flux
+        surfaces, or the values of the plasma quantity q along it."""
+        if np.hypot(*np.diff(ln, axis=0).T).sum() <= 0.04:
+            return
+        op = float(np.interp(rho, SHELL_RHO, SHELL_OPACITY)) if \
+            np.isfinite(rho) else SHELL_OPACITY[-1]
+        if q is not None:
+            self.add(name, meshes.shell(ln, meshes.along(q["plane"], ln),
+                                        p0, p1),
+                     "Flux surfaces", op, scalars="values", cmap=q["cmap"],
+                     clim=q["clim"], log_scale=q["log"],
+                     **_nan(q, lay["flux"]["color"]), **_lit(q, spec))
+        else:
+            self.add(name, meshes.surface([ln], p0, p1), "Flux surfaces",
+                     op, color=lay["flux"]["color"], **spec)
 
     def _plasma(self, s, p0, p1):
         """The plasma quantity on the cut faces, just outside the sector,
@@ -333,7 +368,8 @@ class Scene3D:
         core boundary, the flux surfaces of its band of rho_p) turned
         around the axis; opaque (no value: the background). In the
         transparency mode only on the cut faces (its borders would close
-        the plasma in shells hiding them), no value transparent."""
+        the plasma in shells hiding it: through the angle shown it is on
+        the flux surfaces, _flux), no value transparent."""
         self.remove_part("p:")
         q = s.plasma
         if q is None:
@@ -474,6 +510,29 @@ class Scene3D:
             if number:
                 self._text(c + "number", ends[1] + 0.8 * h * (
                     d if out is None else out), "%d" % k, colour, "Chords")
+
+    def _sightlines(self, s, p0, p1):
+        """The lines of sight of a device page (straight lines in space,
+        as they are, not cut by the sector) and the places where its
+        channels measured, in their looks."""
+        self.remove_part("s:")
+        for k, lines, places, look in s.sightlines:
+            if not look.get("show", True):
+                continue
+            c = "s:%s:" % k
+            mesh = meshes.polylines(lines)
+            if mesh is not None:
+                self.add(c + "lines", mesh, "Lines of sight", 1.0,
+                         color=mcolors.to_rgb(look.get("colour", "#000000")),
+                         line_width=1.0 + look.get("width", 1.0),
+                         render_lines_as_tubes=True)
+            if look.get("points", True) and look.get("marker") != "None" \
+                    and len(places):
+                self.add(c + "places", pv.PolyData(np.asarray(places, float)),
+                         "Lines of sight", 1.0,
+                         color=mcolors.to_rgb(look.get("marker_colour", "#000000")),
+                         point_size=2.0 + look.get("marker_size", 3.0),
+                         render_points_as_spheres=True)
 
     def _magnetic(self, s, p0, p1):
         """The field line picked in 3D as a helix (in its colour, or in

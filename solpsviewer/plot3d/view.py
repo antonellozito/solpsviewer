@@ -94,6 +94,7 @@ class View3D(QtWidgets.QWidget):
         self.pl.set_background(snap.background)
         moved = sector is not None and sector != self.scene.sector
         self.scene.update(snap, sector, zcut)
+        self._anti_aliasing()           # a transparency mode: no SSAA
         if (moved or not self._fitted) and not self.looking:
             self.restore()
         elif self.looking:
@@ -129,11 +130,17 @@ class View3D(QtWidgets.QWidget):
 
     # -------------------------------------------------------- rendering
     def _anti_aliasing(self):
-        """The anti-aliasing asked for, MSAA for SSAA while the vessel or
-        the structure is made transparent (SSAA spoils their depth)."""
+        """The anti-aliasing asked for, but none while the plasma quantity
+        is less than opaque, whatever is asked, and MSAA for SSAA while a
+        quantity is in its transparency mode or the vessel or the structure
+        is made transparent (SSAA drops the depth peeling: the see-through
+        layers would be drawn over each other in any order)."""
         mode = self.render_opts["aa"]
-        if mode == "ssaa" and any(self.scene.factor[g] < 0.999
-                                  for g in HARDWARE):
+        sc = self.scene
+        if sc.factor.get("Plasma quantity", 1.0) < 0.999:
+            mode = "none"
+        elif mode == "ssaa" and (getattr(sc, "alpha", False) or any(
+                sc.factor.get(g, 1.0) < 0.999 for g in HARDWARE)):
             mode = "msaa"
         if mode == self.aa:
             return

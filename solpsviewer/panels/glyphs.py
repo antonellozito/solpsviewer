@@ -1,7 +1,8 @@
 """Choosers of plot styles that show what they choose: colour maps (the
 name, the bar of the colours at its right), line styles, line widths,
 marker sizes and marker symbols (drawn, in the list and in the closed
-box), in the colours of the theme."""
+box), in the colours of the theme; menus of words shown short when closed
+(ShortChooser)."""
 
 from matplotlib import colormaps
 
@@ -324,3 +325,48 @@ class SizeChooser(WidthChooser):
                  symbol="o", parent=None):
         self.KIND = "size " + symbol
         super().__init__(value, choices, tip, parent)
+
+
+class ShortChooser(QtWidgets.QComboBox):
+    """A menu of words whose closed box shows a short form of the choice
+    (and is as narrow as the short forms); items: (text, data, short), the
+    whole text in the list."""
+
+    def __init__(self, items, parent=None):
+        super().__init__(parent)
+        self.shorts = []
+        for text, data, short in items:
+            self.addItem(text, data)
+            self.shorts.append(short)
+
+    def short(self):
+        i = self.currentIndex()
+        return self.shorts[i] if 0 <= i < len(self.shorts) else ""
+
+    def sizeHint(self):
+        fm = self.fontMetrics()
+        text = max([fm.horizontalAdvance(s) for s in self.shorts] + [0])
+        opt = QtWidgets.QStyleOptionComboBox()
+        self.initStyleOption(opt)
+        size = self.style().sizeFromContents(
+            QtWidgets.QStyle.CT_ComboBox, opt,
+            QtCore.QSize(text + 4, fm.height()), self)
+        return QtCore.QSize(size.width(), super().sizeHint().height())
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
+
+    def showPopup(self):
+        fm = self.fontMetrics()
+        text = max([fm.horizontalAdvance(self.itemText(i))
+                    for i in range(self.count())] + [0])
+        self.view().setMinimumWidth(max(self.width(), text + 40))
+        super().showPopup()
+
+    def paintEvent(self, event):
+        p = QtWidgets.QStylePainter(self)
+        opt = QtWidgets.QStyleOptionComboBox()
+        self.initStyleOption(opt)
+        opt.currentText = self.short()
+        p.drawComplexControl(QtWidgets.QStyle.CC_ComboBox, opt)
+        p.drawControl(QtWidgets.QStyle.CE_ComboBoxLabel, opt)

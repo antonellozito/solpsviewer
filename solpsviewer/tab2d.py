@@ -24,10 +24,12 @@ from .panels.layers import (CELL_MASKS, MASKS, LayersPanel, MasksPanel,
 from .panels.plotarea import (READOUT, Columns, PlotCommands, Readout,
                               ScaledCanvas)
 from .panels.calculator import CalculatorDialog
+from .panels.sightlines import SightLinesPanel
 from .panels.quantity import QuantityPanel
 from .plot3d.mode import Mode3D
 from .panels.species import ALL, SUM, chosen_columns, column_names
 from .panels.timebox import AUG, BALANCES, IMAS, PAGES, TRACING
+from .devicehost import DeviceHost
 from .output.actions import TabOutput
 from .output.movie import MovieFrames
 from .tools import cellfiles, equilibrium, inspect, regions, splits
@@ -35,6 +37,7 @@ from .tools.flow import Flow
 from .tools.control import Tools
 from .tools.wallprofile import AREA, WallProfile
 from .balances.picker import BalanceTool
+from .timedata import onplot
 from .timedata.tracing import RunTracing
 from .imasdata.controller import ImasTab
 
@@ -116,6 +119,12 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.time_box.save_movie.connect(lambda: self.movie.save())
         self.final_quantities, self.movie_quantities = [], []
         self._tab, self._tab_plot = 0, {}   # the tab open, what each plots
+        self._page_plot = {}            # page -> what it shows on the plot
+        self._user_regions = None       # the regions before a page set them
+        self._changing = False          # a tab or run being set
+        self._page_sources = {}         # page -> {movie file: frames}
+        self._lists_movie = False       # the lists: of the movie files
+        self.sightlines = SightLinesPanel()     # of a device page
         self.layers = LayersPanel(self._saved_layers())
         self.layers.changed.connect(self._layer_changed)
         for key, st in self.layers.styles().items():
@@ -170,7 +179,8 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         right = QtWidgets.QWidget()     # how the plot looks
         rl = QtWidgets.QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)
-        for w in self.quantity.style_boxes + (self.layers, self.masks) + \
+        for w in self.quantity.style_boxes + (self.sightlines, self.layers,
+                                              self.masks) + \
                 self.quantity.lower_boxes:
             rl.addWidget(w)
         rl.addStretch(1)
@@ -199,8 +209,9 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.quantity.page_slot.addWidget(self.tracing.page)
         self.quantity.page_slot.addWidget(self.balance.page)
         self.quantity.page_slot.addWidget(self.imas.page)
-        self.device_page = QtWidgets.QWidget()  # the AUG tab: empty
-        self.quantity.page_slot.addWidget(self.device_page)
+        self.device_page = QtWidgets.QWidget()  # the AUG tab: the page of
+        self.quantity.page_slot.addWidget(self.device_page)   # its device
+        self.device_host = DeviceHost(self)
         self.quantity.show_page(None)
         options = QtWidgets.QWidget()   # the View menu (2D, 3D) over them
         ol = QtWidgets.QVBoxLayout(options)
@@ -304,9 +315,14 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
                                self.imas.present())
         self.time_box.set_device(devices.recognise(run) == "AUG")
         self.mode3d.set_device(run)     # its switch under View
+        self._set_device_page(run)
         self._tab = self.time_box.source.currentIndex()
         self._tab_plot = {}             # tab -> the quantity plotted there
+        self._page_plot, self._user_regions = {}, None
+        self._page_sources = {}
+        self._changing = True
         self.show_page()
+        self._changing = False
         for menu in (self.quantity.plasma_regions,
                      self.quantity.vector_regions):
             menu.set_geometry(run.geometry)
@@ -319,6 +335,8 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
              if geometry] + (["strata"] if geometry and
                              regions.recycling_strata(run) else []))
         self._masks_changed()
+        if self.time_box.page() is not None:
+            self._show_page_plot(self.time_box.page())
         self.setEnabled(True)
         self.toolbar.update()
         self.canvas.draw_idle()
@@ -399,17 +417,19 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
             self.run.catalog, maps)
         self.movie_quantities = catalog.movie_quantities(
             self.run.movies, derived, self.translate)
-        quantities = self.movie_quantities if self.time_box.movie() else \
+        movie = self.time_box.movie() or self._page_movie()
+        self._lists_movie = movie       # a page: as it asks (show_on_plot)
+        quantities = self.movie_quantities if movie else \
             self.final_quantities if self.time_box.final() else []
         vectors = [q for q in quantities if q.source in ("vector", "evector")]
         plasma = [q for q in quantities if q not in vectors]
-        if self.time_box.final():       # the quantities with choices
+        if not movie and self.time_box.final():   # with choices
             plasma = self._with_entries(plasma)
         self.quantity.set_quantities(plasma)
         self.quantity.set_vector_quantities(vectors)
         self.quantity.set_wall_quantities(sorted(   # none in the movies
             walls, key=lambda q: [w.group for w in walls].index(q.group))
-            if not self.time_box.movie() else [])
+            if not movie else [])
         self.quantity.set_overlay_quantities([q for q in quantities
                                               if q not in vectors])
 
@@ -486,7 +506,9 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.balance.set_shown(page == BALANCES)
         self.tracing.set_shown(page == TRACING)
         self.imas.set_shown(page == IMAS)
-        self.mode3d.set_allowed(page is None)   # Final state, Run movies
+        self.device_host.set_shown(page == AUG)
+        self.mode3d.set_allowed(page in (None, AUG))   # Final state, Run
+        #                                         movies, the device tab
 
     def _source_changed(self):
         """Another tab: what the tab left plotted goes, the plot of the
@@ -500,11 +522,16 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
             self._tab_plot[old] = tuple(q.name if q else None for q in (
                 self.wanted, self.vector_wanted, self.wall_wanted,
                 self.overlay_wanted))
+        self._changing = True           # the page asks before its lists
         self.show_page()
+        self._changing = False
         self._set_quantities()
         self.odata = {}
-        name, *extra = (None,) * 4 if new in PAGES else \
-            self._tab_plot.get(new, (None,) * 4)
+        if new in PAGES:
+            self._show_page_plot(new)
+            return
+        self._page_regions(None)
+        name, *extra = self._tab_plot.get(new, (None,) * 4)
         for kind, other in zip(("vector", "wall", "overlay"), extra):
             if other is None or not self.quantity.select_extra(kind, other):
                 self.quantity.unselect_extra(kind)
@@ -515,6 +542,146 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.quantity.unselect()
         if self.wanted is not None:
             self._chosen(None)
+
+    def show_on_plot(self, page, plasma=None, vector=None, regions=None,
+                     species="", frames=None):
+        """What the page (Run tracing, AUG) shows on the 2D plot while it
+        is shown: the plasma and vector quantities with these names (None:
+        none), of the movie files at exactly the frame times of frames
+        ((times, std, reference times): onplot.movie_source), or of the
+        final state (frames None); the plasma plot only on the volume
+        regions (None: as chosen in its options), the species of that text
+        where they have it."""
+        if frames is not None:
+            times, std, ref = frames
+            frames = (tuple(float(t) for t in times), bool(std),
+                      tuple(float(t) for t in ref or ()))
+        want = (plasma, vector, regions, species, frames)
+        if self._page_plot.get(page) == want:
+            return
+        self._page_plot[page] = want
+        if self.time_box.page() == page and not self._changing:
+            self._show_page_plot(page, report=True)
+
+    def _page_movie(self, page=None):
+        """The page shown (or page) plots the frames of the movie files."""
+        page = self.time_box.page() if page is None else page
+        want = self._page_plot.get(page)
+        return want is not None and want[4] is not None
+
+    def _listed(self):
+        """The quantities of the lists: of the movie files or of the final
+        state."""
+        return self.movie_quantities if self._lists_movie else \
+            self.final_quantities
+
+    def _show_page_plot(self, page, report=False):
+        """What the page asked for (show_on_plot) on the plot; no wall
+        plot nor overlay. A name the run does not have, or a movie file
+        without a frame at the times shown: nothing, said in the status
+        line (report)."""
+        plasma, vector, regions, species, frames = self._page_plot.get(
+            page, (None, None, None, "", None))
+        movie = frames is not None
+        if movie != self._lists_movie:
+            self._set_quantities()
+        pool = {q.name: q for q in self._listed()}
+        sources = {} if not movie else {
+            f: onplot.movie_source(f, m.times, *frames)
+            for f, m in self.run.movies.items() if m.nt}
+        self._page_sources[page] = sources
+        why = []
+        for name in (plasma, vector):
+            q = pool.get(name) if name else None
+            if name and q is None:
+                why.append("no %s in the %s" % (name, "movie files" if movie
+                                                 else "final state"))
+            elif q is not None and movie and sources.get(q.movie) is None:
+                why.append("no frame of %s at the time shown for %s" % (
+                    os.path.basename(self.run.movies[q.movie].path)
+                    if q.movie in self.run.movies else "the movie files",
+                    name))
+        if why and report:
+            self.status.emit("2D plot: " + "; ".join(why))
+        ok = {n for n in (plasma, vector) if n in pool and (
+            not movie or sources.get(pool[n].movie) is not None)}
+        plasma = plasma if plasma in ok else None
+        vector = vector if vector in ok else None
+        q = self.quantity
+        for kind in ("wall", "overlay"):
+            q.unselect_extra(kind)
+            if getattr(self, kind + "_wanted") is not None:
+                getattr(self, "_%s_chosen" % kind)(None)
+        self._page_regions(regions)
+        fresh = False                   # a quantity chosen anew: fetched
+        if vector is None:
+            q.unselect_extra("vector")
+            if self.vector_wanted is not None:
+                self._vector_chosen(None)
+        else:
+            same = self._same(self.vector_wanted, pool[vector])
+            self._want_species(q.vector_species, same, species)
+            if not same:
+                q.select_extra("vector", vector)
+                fresh = True
+        if plasma is None:
+            q.unselect()
+            if self.wanted is not None:
+                self._chosen(None)
+                fresh = True
+        else:
+            same = self._same(self.wanted, pool[plasma])
+            self._want_species(q.plasma_species, same, species)
+            if not same:
+                q.select(plasma)
+                fresh = True
+        if not fresh:                   # the frames shown changed
+            self._fetch()
+
+    @staticmethod
+    def _same(old, new):
+        """old is the quantity new of the same list (movie or final)."""
+        return old is not None and (old.name, old.movie, old.source) == (
+            new.name, new.movie, new.source)
+
+    def _page_time(self, source):
+        """The frames of a source of a page, for the title."""
+        times = self.run.movies[source[0]].times
+        k1, k2 = source[1], source[2]
+        stat = source[3] if len(source) > 3 else "mean"
+        minus = ", minus the reference" if len(source) > 4 and \
+            source[4] else ""
+        if k1 == k2:
+            return "t = %.4g s%s" % (times[k1 - 1], minus)
+        return "%s between t = %.4g \u2013 %.4g s%s" % (
+            "standard deviation" if stat == "std" else "mean",
+            times[k1 - 1], times[k2 - 1], minus)
+
+    @staticmethod
+    def _want_species(menu, same, species):
+        """The species text chosen in menu: at once for the quantity
+        plotted (same), else once its data are here."""
+        if not species:
+            return
+        k = menu.combo.findText(species)
+        if same and k >= 0:
+            if k != menu.combo.currentIndex():
+                menu.combo.setCurrentIndex(k)
+        elif not same:
+            menu.wanted = species
+
+    def _page_regions(self, regions):
+        """The volume regions of the plasma plot set by a page (None: those
+        chosen before it set them again)."""
+        menu = self.quantity.plasma_regions
+        if regions is not None:
+            if self._user_regions is None:
+                self._user_regions = menu.shown()
+            menu.set_shown(regions)
+        elif self._user_regions is not None:
+            menu.set_shown(self._user_regions if len(self._user_regions) <
+                           len(menu.checks) else None)
+            self._user_regions = None
 
     @staticmethod
     def _other(old, new):
@@ -609,9 +776,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         """The parts of the vector quantity in its options (none: no
         split offered)."""
         q = self.vector_wanted
-        plist = splits.parts_of(q, self.movie_quantities if
-                                self.time_box.movie() else
-                                self.final_quantities) if q else None
+        plist = splits.parts_of(q, self._listed()) if q else None
         self.quantity.set_split_parts(None if not plist else [
             (p.name, splits.label(p), split_colour(k, p.name), False)
             for k, p in enumerate(plist)])
@@ -628,9 +793,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         if args[1].split == "geometric":
             return splits.geometric(self, args[0], args[1].column)
         q = self.vector_wanted
-        plist = splits.parts_of(q, self.movie_quantities if
-                                self.time_box.movie() else
-                                self.final_quantities)
+        plist = splits.parts_of(q, self._listed())
         if not plist:
             return None
         source = self._source(q)
@@ -839,6 +1002,13 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.canvas.draw_idle()
 
     def _source(self, q):
+        """The frames of the movie quantity q: those the page shown asked
+        for (show_on_plot), else those of the Run movies tab; None: the
+        final state."""
+        page = self.time_box.page()
+        if page is not None and getattr(q, "movie", 0) and \
+                self._page_movie(page):
+            return self._page_sources.get(page, {}).get(q.movie)
         return self.time_box.source_of(q)
 
     def _current(self):
@@ -1001,6 +1171,9 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         if role == "imas":              # a field of the IMAS comparison
             self.imas.delivered(q, data)
             return
+        if role == "device":            # a field of the device tab
+            self.device_host.delivered(q, data)
+            return
         if role == "flow":              # ua of the stagnation surface
             self.flow.deliver(q, data, source)
             return
@@ -1155,8 +1328,10 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         title = self._name_of(*shown[0]) if len(shown) == 1 else ""
         movie = next((q for q, _ in shown if self._source(q)), None)
         if movie is not None:
-            title = (title + "  \u2014  " if title else "") + \
-                self.time_box.time_text(movie.movie)
+            title = (title + "  \u2014  " if title else "") + (
+                self._page_time(self._source(movie)) if
+                self.time_box.page() is not None else
+                self.time_box.time_text(movie.movie))
         return self._mask_title(title)
 
     def _mask_title(self, title):
@@ -1192,6 +1367,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         canvas = self.canvas
         if not (self._moving and self._shown()) or canvas.held:
             self._redraw()
+            self._device_places()
             return
         self._moving = False
         canvas.held = True              # the draws asked for: skipped
@@ -1199,8 +1375,32 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
             self._redraw()
         finally:
             canvas.held = False
+        self._device_places()
         if not self.plot.fast_draw():
             canvas.draw_idle()
+
+    def _device_places(self):
+        """On the device tab: the places its page compares, glowing."""
+        if self.time_box.page() == AUG:
+            self.device_host.draw()
+
+    def _set_device_page(self, run):
+        """The page of the device tab: that of the device's library for a
+        run of the device (page(host) of devices.extension), else empty."""
+        self.device_host.set_run(run)
+        make = getattr(devices.extension(run), "page", None) \
+            if devices.recognise(run) else None
+        page = None
+        if make is not None:
+            try:
+                page = make(self.device_host)
+            except Exception:           # the GUI goes on without it
+                import traceback
+                traceback.print_exc()
+        old, self.device_page = self.device_page, \
+            page or QtWidgets.QWidget()
+        self.quantity.page_slot.replaceWidget(old, self.device_page)
+        old.deleteLater()
 
     def _redraw(self):
         if self.time_box.page() == IMAS:    # its comparison drawn alone

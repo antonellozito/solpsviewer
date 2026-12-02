@@ -42,7 +42,10 @@ with:
       (m, < 0 in or behind it): tracers are shown only where it is >= 0;
   switch (optional): (label, tooltip) of a check box in the group Plot
       under View (only for it), unchecked at first: its graphics (2D and
-      3D) only while checked, else the plots of any device."""
+      3D) only while checked, else the plots of any device;
+  page(host) (optional): the page of the device tab (a widget), host the
+      DeviceHost of devicehost.py (the run as plain data, its cell fields,
+      plots, the places compared glowing on the 2D plot, settings)."""
 
 import importlib
 import importlib.util

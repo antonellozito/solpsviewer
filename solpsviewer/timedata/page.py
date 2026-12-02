@@ -428,7 +428,7 @@ class TracingPage(QtWidgets.QWidget):
         for k, part in self.parts.items():
             part.setVisible(k == key)
         self.trace_box.setVisible(key in TRACES)
-        self.frames.setVisible(key not in TRACES)
+        self.show_all.setVisible(key not in TRACES)     # the profiles
         self.frames.play.setChecked(False)
         self.changed.emit()
 

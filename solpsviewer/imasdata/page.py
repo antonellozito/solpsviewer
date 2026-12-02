@@ -159,7 +159,7 @@ class ImasPage(QtWidgets.QWidget):
                           "the separatrix around the core, or along a flux "
                           "surface; the quantities of the place become "
                           "active")
-        self.abscissa_tip = ("The abscissa of the profile; rho_p where "
+        self.abscissa_tip = ("The coordinate of the profile; ρₚ where "
                              "both the entry (its equilibrium IDS) and the "
                              "run (rzpsi.dat) know the flux")
         self.along = QtWidgets.QComboBox()
@@ -176,13 +176,13 @@ class ImasPage(QtWidgets.QWidget):
         grid.addWidget(self.along, 0, 1)
         grid.addWidget(self.rho_label, 0, 2)
         grid.addWidget(self.rho, 0, 3)
-        grid.addWidget(QtWidgets.QLabel("Abscissa"), 1, 0)
+        grid.addWidget(QtWidgets.QLabel("Coordinate"), 1, 0)
         grid.addWidget(self.abscissa, 1, 1, 1, 3)
         grid.setColumnStretch(1, 1)
         pl.addLayout(grid)
         self.profiles = Part("Field", "profile", settings)
         self.profiles.species.hide()
-        self.profiles.view.options.xaxes = False    # Abscissa chooses it
+        self.profiles.view.options.xaxes = False    # Coordinate chooses it
         pl.addWidget(self.profiles)
         self.pages.append(w)
         # Entry
