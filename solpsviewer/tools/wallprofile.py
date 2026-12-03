@@ -101,27 +101,37 @@ def marks(run, seg):
     return sorted(out, key=lambda m: m[0])
 
 
-def _xpoints(run):
-    """(O-point, [(X-point, tag)]): the tag of an X-point its divertor
-    (" upper" or " lower" with two divertors) and, with several X-points
-    in a divertor, their number there by increasing rho_p."""
+def xpoints(run):
+    """(O-point, [(X-point, rho_p, side)]) by increasing rho_p (of its psi
+    map; without one rho_p None, in the order of the grid): side "upper"
+    or "lower", above or below the O-point (that of the psi map, else the
+    middle of the core cells)."""
     xp = np.asarray(run.geometry.xpoints, float).reshape(-1, 2)
     if run.psimap is not None:
         o = np.asarray(run.psimap.opoint, float)
     else:
         o = run.geometry.centres[np.asarray(run.geometry.region) == 1].mean(0)
     rho = [float(run.psimap.rhop(np.array([x[0]]), np.array([x[1]]))[0])
-           if run.psimap is not None else float(k) for k, x in
-           enumerate(xp)]
-    side = [" upper" if x[1] > o[1] else " lower" for x in xp]
+           if run.psimap is not None else None for x in xp]
+    order = np.argsort([k if r is None else r for k, r in enumerate(rho)],
+                       kind="stable")
+    return o, [(xp[i], rho[i], "upper" if xp[i][1] > o[1] else "lower")
+               for i in order]
+
+
+def _xpoints(run):
+    """(O-point, [(X-point, tag)]): the tag of an X-point its divertor
+    (" upper" or " lower" with two divertors) and, with several X-points
+    in a divertor, their number there by increasing rho_p."""
+    o, xps = xpoints(run)
+    side = [" " + s for _, _, s in xps]
     if len(set(side)) == 1:             # one divertor: no upper, lower
-        side = [""] * len(xp)
+        side = [""] * len(xps)
     count = {t: side.count(t) for t in side}
     seen, out = {}, []
-    for i in np.argsort(rho):           # numbered by rho_p in a divertor
-        tag = side[i]
+    for (x, _, _), tag in zip(xps, side):   # numbered by rho_p there
         seen[tag] = seen.get(tag, 0) + 1
-        out.append((xp[i], tag + (" %d" % seen[tag] if count[tag] > 1
+        out.append((x, tag + (" %d" % seen[tag] if count[tag] > 1
                                   else "")))
     return o, out
 

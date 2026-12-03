@@ -330,6 +330,8 @@ class MainWindow(QtWidgets.QMainWindow):
         label = " '%s' glbl" % q.description.replace("'", "")
         if q.source == "faces":         # the faces, or a face array
             res = self.run.faces() if not q.name else self.run.face(q.name)
+        elif q.source == "tfaces":      # the faces of the grid targets
+            res = self.run.target_faces()
         elif q.source in ("vector", "evector"):
             res = self.run.vector(q.poloidal, q.radial,
                                   eirene=q.source == "evector", ops=ops,

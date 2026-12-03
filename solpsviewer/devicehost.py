@@ -3,7 +3,8 @@ extension's page(host)): the Qt modules, the run as plain data, its cell
 fields through b2plot (role "device"), plots as those of the other pages
 (FigureView: Save plot, Export), the places compared glowing on the 2D
 plot, lines of sight with their places drawn there and a quantity of the
-run plotted there (only while the tab is shown), settings kept between sessions, the status line."""
+run plotted there (only while the tab is shown), settings kept between sessions, the status line;
+the face arrays and the faces of the grid targets through b2plot."""
 
 import json
 
@@ -19,6 +20,18 @@ from .timedata.files import B2TIME
 from .timedata.marks import ZORDER as MARKS_ZORDER, Marks
 from .tools import cellfiles
 from .tools.figure import FigureView
+
+
+def _topology(run):
+    """{"xpoints": [(R, Z, rho_p, side)], "opoint": (R, Z) or None}."""
+    from .tools.wallprofile import xpoints
+    try:
+        o, xps = xpoints(run)
+    except (AttributeError, ValueError, TypeError, IndexError):
+        return {"xpoints": [], "opoint": None}
+    return {"xpoints": [(float(x[0]), float(x[1]), rho, side)
+                        for x, rho, side in xps],
+            "opoint": (float(o[0]), float(o[1]))}
 
 
 class DeviceHost:
@@ -51,7 +64,9 @@ class DeviceHost:
         run left out), species, the grid as plotted (cells: B2.5 numbers, polygons,
         centres, region, classical), psi_n(R, Z) of its psi map or None,
         segments {"outer"|"inner": ((R1, Z1), (R2, Z2))} of
-        b2.user.parameters."""
+        b2.user.parameters, the X-points [(R, Z, rho_p or None, "upper"
+        or "lower")] by increasing rho_p (the first the primary one) and
+        the O-point (R, Z) as the topology of the grid finds them."""
         run = self.tab.run
         if run is None:
             return None
@@ -66,31 +81,68 @@ class DeviceHost:
                 "centres": np.asarray(g.centres),
                 "region": np.asarray(g.region), "classical": g.classical,
                 "psi_n": None if psimap is None else psimap.values,
-                "segments": cellfiles.midplane_points(run.rundir)}
+                "segments": cellfiles.midplane_points(run.rundir),
+                **_topology(run)}
 
     def request_fields(self, names, then):
         """then({name: (n_comp, n_rows) array or None}) once the run's cell
         fields of names are here (asked from b2plot)."""
-        missing = [n for n in names if n not in self.fields]
+        self._ask([("matrix", n) for n in names],
+                  lambda got: then({n: got[("matrix", n)] for n in names}))
+
+    def request_faces(self, names, then):
+        """then(arrays, targets) once here (asked from b2plot): arrays
+        {name: (ncol, nFc, 2) face array of the plasma state (guiface:
+        fni, ft3d, ...; index: B2.5 face number - 1) or None}; targets the
+        faces of the grid targets (guitface), a list of dicts as
+        model.TargetFaces with R, Z (the middles of the faces) added, or
+        None (a b2pl.exe without guitface or guifgeom)."""
+        keys = [("faces", n) for n in names] + [("tfaces", ""),
+                                                ("faces", "")]
+
+        def done(got):
+            then({n: got[("faces", n)] for n in names},
+                 self._targets(got[("tfaces", "")], got[("faces", "")]))
+        self._ask(keys, done)
+
+    def _targets(self, tfaces, faces):
+        run = self.tab.run
+        if tfaces is None or faces is None or run is None:
+            return None
+        vx = np.asarray(run.geometry.vx, float)
+        out = []
+        for t in tfaces.targets:
+            mid = vx[faces.vx[t["face"] - 1]].mean(axis=1)
+            out.append(dict(t, R=mid[:, 0], Z=mid[:, 1]))
+        return out
+
+    def _ask(self, keys, then):
+        missing = [k for k in keys if k not in self.fields]
         if not missing:
-            then({n: self.fields[n] for n in names})
+            then({k: self.fields[k] for k in keys})
             return
-        self.waiting.append((tuple(names), then))
-        for n in missing:
-            if n not in self.asked:
-                self.asked.add(n)
-                q = catalog.Quantity(n, n, "device", "matrix")
+        self.waiting.append((tuple(keys), then))
+        for k in missing:
+            if k not in self.asked:
+                self.asked.add(k)
+                q = catalog.Quantity(k[1], k[1] or k[0], "device", k[0])
                 self.tab.request.emit(("device", q, (), None))
 
     def delivered(self, q, data):
-        self.asked.discard(q.name)
-        self.fields[q.name] = None if data is None else np.atleast_2d(
-            np.asarray(data.values, float))
-        ready = [w for w in self.waiting if all(n in self.fields
-                                                for n in w[0])]
+        key = (q.source, q.name)
+        self.asked.discard(key)
+        if data is None or q.source == "tfaces" or (q.source == "faces"
+                                                    and not q.name):
+            self.fields[key] = data
+        else:
+            self.fields[key] = np.asarray(data.values, float)
+            if q.source == "matrix":
+                self.fields[key] = np.atleast_2d(self.fields[key])
+        ready = [w for w in self.waiting if all(k in self.fields
+                                                for k in w[0])]
         self.waiting = [w for w in self.waiting if w not in ready]
-        for names, then in ready:
-            then({n: self.fields[n] for n in names})
+        for keys, then in ready:
+            then({k: self.fields[k] for k in keys})
 
     # ---------------------------------------------------------- the page
     def figure_view(self):
@@ -109,8 +161,9 @@ class DeviceHost:
         "places": (m, 2) where it measured, "look": {show, colour, width,
         style (matplotlib), kind ("lines", "points": its places alone,
         "both"), points (its places drawn), marker, marker_colour,
-        marker_size}}; listed in the panel Lines of sight above the layers,
-        changed(key, look) after the user changed one there."""
+        marker_size}, "above": drawn over the places compared (optional:
+        measurements on them)}; listed in the panel Lines of sight above
+        the layers, changed(key, look) after the user changed one there."""
         self.lines = list(sets or [])
         self.on_line = changed
         self.tab.sightlines.set_items(
@@ -146,9 +199,9 @@ class DeviceHost:
         if not self.shown:
             return
         ax = self.tab.plot.ax
-        z = MARKS_ZORDER - 0.5          # under the places compared
         for s in self.lines:
             look = s["look"]
+            z = MARKS_ZORDER + (0.5 if s.get("above") else -0.5)   # under the places compared
             if not look.get("show", True):
                 continue
             colour = theme.rgb(look.get("colour", "#000000"))
@@ -171,18 +224,19 @@ class DeviceHost:
                                 zorder=z + 0.1)
                 self.line_artists.append(dots)
 
-    def show_quantity(self, name, column=None, time=None):
-        """The quantity of the run with this name (ne, te, ti, na; None:
-        none) on the 2D plot while the tab is shown, of the B2.5 species
-        of that column (na): of the final state (time None), else of the
-        frame of the movie files at that time (s; none when they have no
-        frame then)."""
+    def show_quantity(self, name, column=None, time=None, vector=None):
+        """The quantity of the run with this name (ne, te, ti, na, fnax;
+        None: none) on the 2D plot while the tab is shown, the vector
+        quantity of that name over it (e.g. "fnax fnay"; None: none), of
+        the B2.5 species of that column (na, fnax): of the final state
+        (time None), else of the frame of the movie files at that time (s;
+        none when they have no frame then)."""
         species = ""
         if column is not None:
             names = self.tab._species() or []
             if 0 <= column < len(names):
                 species = labels.species_text(names[column])
-        self.tab.show_on_plot(AUG, name, None, None, species,
+        self.tab.show_on_plot(AUG, name, vector, None, species,
                               None if time is None else ([time], False,
                                                          None))
 

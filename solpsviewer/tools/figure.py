@@ -34,6 +34,8 @@ PLOT_ASPECT = 0.75                  # height / width of the plot box (4:3)
 # 10^-12) with the axis label at its left, the title above, the tick labels
 # and the axis label under it
 LEFT, RIGHT, TOP, BOTTOM = 5.6, 1.5, 1.9, 3.25
+BELOW = 0.45                        # a plot under the box: its height / that of the box
+GAP = 1.8                           # font sizes between the plots (their x axis shared, a title)
 XAXES = (("distance along the line", "s"), ("R", "R"), ("Z", "Z"),
          ("ρₚ", "rhop"),
          ("distance from the separatrix", "dssep"))
@@ -612,6 +614,7 @@ class FigureView(QtWidgets.QWidget):
         self.canvas = ScaledCanvas(self.figure)
         self.canvas.resized = self._resized     # the box placed again
         self.ax = self.figure.add_subplot(111)
+        self.below = []         # [(axes, draw(ax))]: plots under the box
         self.nav = Navigator(self.canvas, self.ax)
         self.background = None  # all but the profile shown (blitted over)
         self.space = False      # a profile along a line (Smooth offered)
@@ -629,11 +632,17 @@ class FigureView(QtWidgets.QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self._fit_height()
+        self._fit_dpi()
+
+    def _fit_height(self):
+        """The canvas as high as the box and the plots under it."""
         px = max(QtGui.QFontInfo(self.font()).pixelSize(), 1)
         box = self.width() - (LEFT + RIGHT) * px
+        n = len(self.below)
         self.canvas.setFixedHeight(max(round(
-            (TOP + BOTTOM) * px + PLOT_ASPECT * box), 120))
-        self._fit_dpi()
+            (TOP + BOTTOM + n * GAP) * px + PLOT_ASPECT * box *
+            (1.0 + n * BELOW)), 120))
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -657,9 +666,11 @@ class FigureView(QtWidgets.QWidget):
             self.apply_theme()
 
     def set_figure(self, draw, header, rows, kind="line", logx=False,
-                   name="plot", space=None):
+                   name="plot", space=None, below=()):
         """draw(ax, options) makes the figure (kind "line": curves,
-        "hist": a histogram, at first on a logarithmic axis with logx);
+        "hist": a histogram, at first on a logarithmic axis with logx;
+        below: draw(ax) of plots under it, its x axis shared, lower
+        than it, in the same figure: saved with it);
         rows are what Export writes, name the file name offered. Not drawn
         while its section is not painted (a frame of a movie drawn into
         an image) or hidden (another tab): only kept, drawn when it is
@@ -675,6 +686,7 @@ class FigureView(QtWidgets.QWidget):
         if space is not None:           # a profile along a line: Smooth
             self.space = self.options.space = bool(space)
         self.kind, self.logx = kind, logx
+        self._set_below(list(below))
         if not self.updatesEnabled():
             return
         if not self.isVisible():
@@ -694,6 +706,19 @@ class FigureView(QtWidgets.QWidget):
             self.options.logx.blockSignals(False)
         self.redraw()
 
+    def _set_below(self, draws):
+        """The plots under the box: axes made or removed as needed."""
+        while len(self.below) > len(draws):
+            self.figure.delaxes(self.below.pop()[0])
+        while len(self.below) < len(draws):
+            self.below.append((self.figure.add_axes([0, 0, 1, 1],
+                                                    sharex=self.ax), None))
+        changed = [a for a, _ in self.below] != getattr(self, "_shown", [])
+        self.below = [(a, d) for (a, _), d in zip(self.below, draws)]
+        self._shown = [a for a, _ in self.below]
+        if changed:
+            self._fit_height()
+
     def showEvent(self, event):
         super().showEvent(event)
         if self.stale:                  # once shown (a tab switched off
@@ -705,7 +730,8 @@ class FigureView(QtWidgets.QWidget):
                 self.updatesEnabled():
             self.stale = False
             self.set_figure(self.draw, self.header, self.rows, self.kind,
-                            self.logx, self.name)
+                            self.logx, self.name,
+                            below=[d for _, d in self.below])
 
     def _move(self, curves):
         """The moving lines moved to curves ([(x, y)]): only they are
@@ -745,11 +771,17 @@ class FigureView(QtWidgets.QWidget):
             return
         self.ax.clear()
         self.draw(self.ax, self.options)
+        for ax, draw in self.below:
+            ax.clear()
+            draw(ax)
+        self.ax.tick_params(labelbottom=not self.below)
         self.drawn = getattr(self.draw, "key", None)
         self.options.apply(self.ax)
         for ln in self.ax.lines:        # drawn over the background
             ln.set_animated(getattr(ln, "moves", False))
         self.ax.set_box_aspect(PLOT_ASPECT)
+        for ax, _ in self.below:
+            ax.set_box_aspect(BELOW * PLOT_ASPECT)
         self.apply_theme()
         self.nav.set_home()
 
@@ -770,8 +802,13 @@ class FigureView(QtWidgets.QWidget):
                 t.set_color(theme.rgb(t.get_gid()))
         for c in ax.collections:        # bands of stacked parts, error
             if getattr(c, "line", None) is not None and c.get_gid():  # bars:
-                (c.set_color if isinstance(c, LineCollection) else  # theirs
-                 c.set_facecolor)(theme.rgb(c.get_gid()))
+                rgb = theme.rgb(c.get_gid())                        # theirs,
+                amount = getattr(c, "lighter", 0.0)     # moved toward white
+                if amount:
+                    rgb = tuple(v + amount * (1.0 - v)
+                                for v in mcolors.to_rgb(rgb))
+                (c.set_color if isinstance(c, LineCollection) else
+                 c.set_facecolor)(rgb)
         for a in lines + list(ax.patches):     # gid: the colour chosen
             line = a in lines
             if a.get_gid() is None:
@@ -790,6 +827,18 @@ class FigureView(QtWidgets.QWidget):
             legend.get_frame().set_facecolor(theme.figure_bg())
             for t in legend.get_texts():
                 t.set_color(color)
+        for low, _ in self.below:       # in the colours they were drawn
+            low.set_facecolor("#424242" if theme.is_dark() else "#ffffff")
+            low.tick_params(colors=color, which="both")
+            for item in (low.xaxis.label, low.yaxis.label, low.title):
+                item.set_color(color)
+            for spine in low.spines.values():
+                spine.set_color(color)
+            if low.get_legend() is not None:
+                low.get_legend().get_frame().set_facecolor(
+                    theme.figure_bg())
+                for t in low.get_legend().get_texts():
+                    t.set_color(color)
         self._place()
         self.canvas.draw_idle()
 
@@ -808,7 +857,11 @@ class FigureView(QtWidgets.QWidget):
         w, h = max(w, 1e-6), max(h, 1e-6)
         width = max(1.0 - (LEFT + RIGHT) * font / w, 0.1)
         bottom = BOTTOM * font / h
-        height = min(PLOT_ASPECT * width * w / h, 1.0 - bottom - 0.02)
+        height = PLOT_ASPECT * width * w / h
+        for ax, _ in reversed(self.below):  # the lowest first
+            ax.set_position([LEFT * font / w, bottom, width, BELOW * height])
+            bottom += BELOW * height + GAP * font / h
+        height = min(height, 1.0 - bottom - 0.02)
         self.ax.set_position([LEFT * font / w, bottom, width, height])
 
     def save(self, path=None, options=None):

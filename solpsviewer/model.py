@@ -129,6 +129,30 @@ class FaceField:
     values: np.ndarray
 
 
+@dataclass
+class TargetFaces:
+    """The faces of the grid targets (guitface), one dict per target:
+    target (number), name (l, tl, tr, r or empty, as b2time names them),
+    face (B2.5 face numbers, 1-based), orient (into the target: +-1), cv
+    (the guard cell, by b2mwti_target_offset), cn (the plasma cell), ds
+    (m along the target from its strike point, in the order of the faces),
+    dst (the face area), dsp (its poloidal projection)."""
+    targets: list
+
+
+def make_target_faces(m):
+    out, k = [], 0
+    for t, name, n in zip(np.ravel(m.target), m.names, np.ravel(m.nf)):
+        part = slice(k, k + int(n))
+        k += int(n)
+        out.append({"target": int(t), "name": str(name).strip(),
+                    **{key: np.asarray(getattr(m, key))[part].astype(
+                        int if key in ("face", "orient", "cv", "cn")
+                        else float) for key in ("face", "orient", "cv",
+                                                "cn", "ds", "dst", "dsp")}})
+    return TargetFaces(out)
+
+
 def make_faces(m):
     return Faces(np.column_stack((m.vx1, m.vx2)).astype(int) - 1,
                  np.column_stack((m.cv1, m.cv2)).astype(int),

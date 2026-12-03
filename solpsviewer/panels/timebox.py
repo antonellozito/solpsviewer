@@ -557,13 +557,14 @@ class TimeBox(FrameBox):
         self.source.setTabVisible(AUG, aug)
 
     def set_imas(self, ok, why="", present=True):
-        """The IMAS tab only with an IMAS environment (present; else hidden,
-        the other tabs sharing its room) and, there, a Python with
-        IMAS-Python and a run (else greyed out, why not in its tooltip)."""
-        if not present and self.source.currentIndex() == IMAS:
+        """The IMAS tab only when it can be used: an IMAS environment
+        (present), a Python with IMAS-Python and a run (ok); else hidden,
+        the other tabs sharing its room."""
+        shown = bool(present and ok)
+        if not shown and self.source.currentIndex() == IMAS:
             self.source.setCurrentIndex(0)
-        self.source.setTabVisible(IMAS, present)
-        self.source.setTabEnabled(IMAS, ok)
+        self.source.setTabVisible(IMAS, shown)
+        self.source.setTabEnabled(IMAS, shown)
         self.source.setTabToolTip(IMAS, TABS[IMAS][1] if ok else
                                   "No IMAS: " + why)
 

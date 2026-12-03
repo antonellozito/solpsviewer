@@ -16,6 +16,7 @@ import numpy as np
 
 from solpspy.b2plot import backend, protocol
 from .model import (MovieFile, MovieVar, PsiMap, TriMesh, make_face_field,
+                    make_target_faces,
                     make_faces, make_field, make_geometry, make_vector,
                     set_psin)
 
@@ -205,6 +206,15 @@ class Run:
         return found if found is not None else self._request(
             "face", name, "'%s' guiface\n" % name)
 
+    def target_faces(self):
+        """The faces of the grid targets (model.TargetFaces) or a
+        Request; None without guitface in the b2pl.exe."""
+        if not self.has("guitface"):
+            return None
+        found = self._lookup("tfaces", "", ())
+        return found if found is not None else self._request(
+            "tfaces", "", "guitface\n")
+
     def has(self, command):
         """Whether the b2pl.exe of the run has the b2plot command."""
         return any(command == n.strip() for cat, entries in self.catalog
@@ -288,7 +298,7 @@ class Run:
                 self._segments.extend(np.hstack((pts[:-1], pts[1:])))
             return None
         if op not in (1, 2, 3, 4, 5, 70, 71, 72, 73, 74, 75, 77, 78, 79,
-                      80, 81, 82):
+                      80, 81, 82, 83):
             return None
         m = protocol.decode(op, payload)
         if op == OP["RUNINFO"]:
@@ -316,7 +326,7 @@ class Run:
                                  np.asarray(m.z, float), psin,
                                  (m.ro, m.zo), (m.rs, m.zs))
         elif op in (OP["FIELD"], OP["VECTOR"], OP["FACEGEOM"],
-                    OP["FACEFIELD"]):
+                    OP["FACEFIELD"], OP["TARGETFACES"]):
             self._result = m
         elif op == OP["LEVELS"]:
             self._levels = np.asarray(m.lev, float)
@@ -354,6 +364,9 @@ class Run:
         elif req.kind == "face" and m is not None and \
                 m.op == OP["FACEFIELD"]:
             req.result = make_face_field(m)
+        elif req.kind == "tfaces" and m is not None and \
+                m.op == OP["TARGETFACES"]:
+            req.result = make_target_faces(m)
         elif req.kind == "init":
             req.result = self.geometry
             if self.geometry is not None:
