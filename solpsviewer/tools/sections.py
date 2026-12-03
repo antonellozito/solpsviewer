@@ -12,7 +12,7 @@ from solpspy.scaling import squeezable
 from solpspy.qt import QtCore, QtWidgets, Qt
 from .figure import FigureView, LineEnds
 
-SOURCES = (("Drawn", "drawn"), (".chords files", "run"))
+DRAWN = ("Drawn chords", "drawn")     # then one entry per chord file
 TARGETS = (("Plasma", "plasma"), ("Vector", "vector"))
 LOOK = ("#d62728", 1.3, "--", True)     # colour, width, style, number
 SUMS = (("Line integrals", "integral"), ("Line averages", "average"))
@@ -231,11 +231,10 @@ class ChordsSection(QtWidgets.QGroupBox):
         super().__init__("Chords", parent)
         self.owner, self.settings = owner, settings
         self.source = QtWidgets.QComboBox()
-        for text, key in SOURCES:
-            self.source.addItem(text, key)
+        self.source.addItem(*DRAWN)
         self.source.setToolTip("The chords drawn on the plot or typed, or "
-                               "those of the *.chords files of the run "
-                               "(the two are kept apart)")
+                               "those of one *.chords file of the run, "
+                               "named after the file (each kept apart)")
         self.source.currentIndexChanged.connect(
             lambda *_: owner.set_source(self.source.currentData()))
         self.draw = _button("Draw chord", "Click the two ends of a chord on "
@@ -356,6 +355,23 @@ class ChordsSection(QtWidgets.QGroupBox):
     def shape_options(self):
         """(instrument width nm, continua) of the line shapes."""
         return (self.instrument.value(), self.continua.isChecked())
+
+    def set_sources(self, sets):
+        """The source menu: Drawn chords, then sets [(name, key, label)],
+        one per chord file of the run (its label as tooltip); the key
+        chosen before kept when still there. The key now chosen."""
+        menu = self.source
+        old = menu.currentData()
+        menu.blockSignals(True)
+        menu.clear()
+        menu.addItem(*DRAWN)
+        for name, key, label in sets:
+            menu.addItem(name, key)
+            menu.setItemData(menu.count() - 1, label, Qt.ToolTipRole)
+        k = menu.findData(old)
+        menu.setCurrentIndex(max(k, 0))
+        menu.blockSignals(False)
+        return menu.currentData()
 
     def set_editable(self, on):
         """Chords drawn or typed (True) or those of the run (False)."""

@@ -50,6 +50,7 @@ class RunTracing:
         self.b2time, self.chords = None, {}     # B2Time, name -> ChordFile
         self.looks = {}                 # (file, set) -> how its chords look
         self.chords_drawn = None        # (file, set, chords) on the plot
+        self.kept = None                # chord quantity kept over a new set
         self.why, self.shown = "no run", False
         self.marked = None              # what the marks show
         self.place, self.hover = None, None     # of the time traces
@@ -182,24 +183,30 @@ class RunTracing:
         self.redraw()
 
     def _fill_sets(self):
-        """The sets of chords of the chord files in their menu."""
+        """The sets of chords of the chord files in their menu, each named
+        after its *.chords file (its label as tooltip)."""
         menu = self.page.parts["chord"].set_menu
         sets = {}
         for f in self.chords.values():
             sets.update(f.sets)
+        files = measure.chord_files(self.tab.run.rundir) if \
+            self.tab.run is not None else {}
         menu.blockSignals(True)
         menu.clear()
         for name, label in sets.items():
-            menu.addItem(label, name)
+            menu.addItem(files.get(label, label), name)
+            menu.setItemData(menu.count() - 1, label, Qt.ToolTipRole)
         menu.blockSignals(False)
         self._set_chosen(redraw=False)
 
     def _set_chosen(self, *_, redraw=True):
-        """Another set of chords: its tabs and plots, no chord clicked (the
-        table grey)."""
+        """Another set of chords: its tabs and plots, its first chord
+        chosen (_chord), the quantity chosen before kept where it is."""
         if self.chord is not None:
+            part = self.page.parts["chord"]
+            self.kept = part.current or self.kept
             self.chord = None
-            self.page.parts["chord"].set_items([], always=CHORD_TABLE)
+            part.set_items([], always=CHORD_TABLE)
         if redraw:
             self.redraw()
 
@@ -515,9 +522,18 @@ class RunTracing:
     def choose_chord(self, k):
         """Chord k clicked on the plot: the quantities of the chord files in
         the table (the same one chosen again), its tab shown."""
+        self._take_chord(k)
+        self.redraw()
+        self.tab.status.emit("Chord %d: the quantities along the chords in "
+                             "the table" % k)
+
+    def _take_chord(self, k):
+        """Chord k chosen (no drawing): the quantities of the chord files in
+        the table at the first chord (the one chosen before, or before the
+        set changed, chosen again), its tab shown."""
         part = self.page.parts["chord"]
-        old, first = part.current, self.chord is None
-        self.chord = k
+        old, first = part.current or self.kept, self.chord is None
+        self.chord, self.kept = k, None
         if first:
             items = ordered([i for f in self.chords.values()
                              for i in f.items()])
@@ -525,11 +541,8 @@ class RunTracing:
             same = next((q for q in items if old is not None and
                          q.name == old.name), None)
             if same is not None:
-                part.select(same)
+                part.select(same)       # no signal: drawn by the caller
         part.tabs.setCurrentIndex(k - 1)
-        self.redraw()
-        self.tab.status.emit("Chord %d: the quantities along the chords in "
-                             "the table" % k)
 
     def choose_tally_place(self, key, place):
         """The tallies of a region of the plot in the table of the tab key,
@@ -743,6 +756,9 @@ class RunTracing:
         chords = f.chords.get(name, []) if f is not None else []
         looks = self._looks(f, name, len(chords))
         part.set_count(len(chords))
+        if self.chord is None and chords:     # the first chord at once
+            self._take_chord(1)
+            item = part.current
         for k, (tab, c) in enumerate(zip(part.chords, chords)):
             tab.set_look(looks[k])
             tab.ends.set((c.r[0], c.z[0], c.phi[0], c.r[-1], c.z[-1],

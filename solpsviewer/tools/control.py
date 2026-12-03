@@ -94,10 +94,10 @@ class Tools:
         self.shown = None               # the data and column measured
         self.section = None             # "chords", "spectrum",
         #                                 "fieldline", "camera" or None
-        self.source = "drawn"           # or "run": the *.chords files
+        self.source = "drawn"           # or the layer of a *.chords file
         self.run_labels = []
         self.drawn, self.results, self.artists = [], [], []
-        self.looks = {"drawn": [], "run": []}   # of each chord on the plot
+        self.looks = {"drawn": []}      # of each chord on the plot, by source
         self.all_frames = None          # (shown, others) with Show all
         self.stats_last = None          # (mode, points) of the statistics
         self.show_all = False           # movies: the frames all drawn
@@ -175,8 +175,7 @@ class Tools:
         if not self.stats_open:         # its box or polygon stays
             self.bar._draw([])
         if which in CHORDS:
-            item = self.chords_section.source.model().item(1)
-            item.setEnabled(bool(self.run_chords()))    # with chord files
+            self._fill_sources()        # one entry per chord file
             self._chords_all()
         self._chord_artists()
 
@@ -432,33 +431,54 @@ class Tools:
     @property
     def chords(self):
         """Ends (R, Z, phi) of the chords of the source chosen."""
-        return self.drawn if self.source == "drawn" else self.run_chords()
+        return self.drawn if self.source == "drawn" else \
+            self.run_chords(self.source)
 
     @chords.setter
     def chords(self, value):
         self.drawn = list(value)
 
-    def run_chords(self):
-        """The chords of the *.chords files of the run (from the points
-        b2plot sends), with the set and number of each."""
+    def run_sets(self):
+        """{layer: (ends, labels)} of the chord sets of the run, one per
+        *.chords file (from the points b2plot sends; layer "chords: " and
+        the label of the file), the number of each chord in its set."""
         run = self.tab.run
         if run is None:
-            return []
-        cache = run.__dict__.setdefault("chord_ends", None)
-        if cache is None:
-            cache, self.run_labels = [], []
+            return {}
+        sets = run.__dict__.setdefault("chord_sets", None)
+        if sets is None:
+            sets = {}
             for key in [k for k in run.layers if k.startswith("chords: ")]:
+                ends, names = [], []
                 seg = run.layers[key].reshape(-1, CHORD_POINTS - 1, 4)
                 for j, c in enumerate(seg, 1):
                     r = np.concatenate((c[:, 0], c[-1:, 2]))
                     z = np.concatenate((c[:, 1], c[-1:, 3]))
-                    cache.append(measure.chord_ends(r, z))
-                    self.run_labels.append("%s, chord %d" % (key[8:], j))
-            run.chord_ends = cache
-        return run.chord_ends
+                    ends.append(measure.chord_ends(r, z))
+                    names.append("%s, chord %d" % (key[8:], j))
+                sets[key] = (ends, names)
+            run.chord_sets = sets
+        return run.chord_sets
+
+    def run_chords(self, key):
+        """The chords of the chord set key of the run ([] if none)."""
+        ends, names = self.run_sets().get(key, ([], []))
+        self.run_labels = names
+        return ends
+
+    def _fill_sources(self):
+        """The source menu: Drawn chords, then each chord file of the run
+        by its name (chord_files); a set gone falls back to the drawn."""
+        run = self.tab.run
+        names = measure.chord_files(run.rundir) if run is not None and \
+            getattr(run, "rundir", None) else {}
+        sets = [(names.get(k[8:], k[8:]), k, k[8:]) for k in self.run_sets()]
+        if self.chords_section.set_sources(sets) != self.source:
+            self.set_source("drawn")
 
     def set_source(self, source):
-        """Chords drawn or typed, or those of the run (kept apart)."""
+        """Chords drawn or typed, or those of one chord file of the run
+        (kept apart)."""
         self.source = source
         if self.bar.mode == "line":
             self.bar.set_mode(None)
@@ -467,7 +487,7 @@ class Tools:
 
     def _looks(self):
         """How each chord of the source chosen is drawn on the plot."""
-        looks = self.looks[self.source]
+        looks = self.looks.setdefault(self.source, [])
         looks += [LOOK] * (len(self.chords) - len(looks))
         return looks
 
@@ -558,7 +578,7 @@ class Tools:
         self._attach(other, self.other_frames, self.fs[1])
         self.other, self.other_m = other, mo
         sec.set_count(len(self.chords), trace=frames, second=bool(other))
-        run = self.source == "run"
+        run = self.source != "drawn"
         for k, (t, c, look) in enumerate(zip(sec.chords, self.chords,
                                              self._looks())):
             t.set_look(look)

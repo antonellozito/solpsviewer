@@ -3,6 +3,8 @@
 interpolation of the vertex (or EIRENE node) values as for the contours,
 sums weighted with the b2plot volumes (vol, triavol)."""
 
+import glob
+import os
 import re
 
 import numpy as np
@@ -139,6 +141,26 @@ def at_points(plot, data, r, z, col=None):
                                   np.asarray(z, float)), np.nan)
             for c in comps]
     return vals[0] if len(vals) == 1 else np.hypot(*vals)
+
+
+def chord_files(rundir):
+    """{label: name} of the *.chords files b2plot reads (the run directory,
+    then the one above it, the first file of a label kept): the label in
+    quotes on the first line of a file, its name without .chords."""
+    out = {}
+    for folder in (rundir, os.path.dirname(os.path.abspath(rundir))):
+        for path in sorted(glob.glob(os.path.join(folder, "*.chords"))):
+            try:
+                with open(path, errors="replace") as fh:
+                    first = fh.readline()
+            except OSError:
+                continue
+            m = re.match(r"\s*(['\"])(.*?)\1", first)
+            label = (m.group(2) if m else first.split()[0] if first.split()
+                     else "").strip()
+            if label:
+                out.setdefault(label, os.path.basename(path)[:-7])
+    return out
 
 
 def chord_ends(r, z):
