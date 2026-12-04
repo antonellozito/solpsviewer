@@ -166,6 +166,56 @@ class RunTracing:
                        for k in have})
         page.fit()
 
+    @staticmethod
+    def _item_key(q):
+        return (getattr(q, "name", None), getattr(q, "index", None))
+
+    def capture(self):
+        """What the tabs show (their places, the chord, the quantity chosen
+        in each): kept over Reload run."""
+        page = self.page
+        return {"tab": page.tabs.currentIndex(), "place": self.place,
+                "profile_place": self.profile_place,
+                "tally_place": dict(self.tally_place),
+                "set": page.parts["chord"].set_menu.currentText(),
+                "chord": self.chord,
+                "current": {k: self._item_key(p.current)
+                            for k, p in page.parts.items()
+                            if p.current is not None}}
+
+    def restore(self, st):
+        """The places, the chord and the quantities of capture again, those
+        the run still has; drawn once at the end."""
+        page, b, tl = self.page, self.b2time, self.tallies
+        shown = st.get("tab", -1)
+        if 0 <= shown < page.tabs.count() and page.tabs.isTabEnabled(shown):
+            page.tabs.setCurrentIndex(shown)
+        place = st.get("place")
+        if b is not None and place and traces.items(b, place):
+            self.choose_place(place)
+        place = st.get("profile_place")
+        if b is not None and place and b.items(place):
+            self.choose_profile_place(place)
+        for key, place in (st.get("tally_place") or {}).items():
+            if tl is not None and place and tl.items(place):
+                self.choose_tally_place(key, place)
+        menu = page.parts["chord"].set_menu
+        i = menu.findText(st.get("set") or "")
+        if i >= 0 and i != menu.currentIndex():
+            menu.setCurrentIndex(i)
+        chord = st.get("chord")
+        if chord and self.chords:
+            self._take_chord(chord)
+        for key, want in (st.get("current") or {}).items():
+            part = page.parts.get(key)
+            q = next((x for _, x in part.items()
+                      if self._item_key(x) == tuple(want)), None) \
+                if part is not None else None
+            if q is not None:
+                part.select(q)
+                part.chosen.emit(q)
+        self.redraw()
+
     def set_shown(self, on):
         """The Run tracing tab shown or not (the marks with it)."""
         self.shown = on

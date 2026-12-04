@@ -203,7 +203,7 @@ class Spectrum:
                                             lineshape.FRAGMENT[k])
                 comps.append([e, temp, lineshape.mass(el, sp.neutrals),
                               vlos.get((el, zc), zero) if k == "ion" else
-                              zero, ne])
+                              zero, ne, te])
             tot = sum(c[0].sum() for c in comps)
             for c in comps:             # the integral of the stick
                 c[0] = c[0] * (stick / tot if tot > 0 else 0.0)
@@ -359,7 +359,8 @@ def shape_text(shaped, opts, unit, asked):
             "along the line"
     lam, curve, ff, fb = shaped
     text = "Lines with their shapes (Doppler, flows, Zeeman, Stark of " \
-        "Balmer alpha and beta), instrument %.3g nm" % opts[0]
+        "the hydrogen Balmer and Paschen lines), instrument %.3g nm" % \
+        opts[0]
     if ff.any() or fb.any():
         tw = np.zeros(len(lam))
         tw[1:] += 0.5 * np.diff(lam)

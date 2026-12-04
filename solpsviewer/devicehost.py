@@ -4,7 +4,8 @@ fields through b2plot (role "device"), plots as those of the other pages
 (FigureView: Save plot, Export), the places compared glowing on the 2D
 plot, lines of sight with their places drawn there and a quantity of the
 run plotted there (only while the tab is shown), settings kept between sessions, the status line;
-the face arrays and the faces of the grid targets through b2plot."""
+the face arrays, the faces of the grid targets and the wall quantities
+through b2plot."""
 
 import json
 
@@ -16,6 +17,7 @@ from solpspy import theme
 from solpspy.b2plot import labels
 from . import catalog, runstate
 from .panels.timebox import AUG
+from .plot.overlays import wall_segments, wall_values
 from .timedata.files import B2TIME
 from .timedata.marks import ZORDER as MARKS_ZORDER, Marks
 from .tools import cellfiles
@@ -105,6 +107,25 @@ class DeviceHost:
                  self._targets(got[("tfaces", "")], got[("faces", "")]))
         self._ask(keys, done)
 
+    def request_wall(self, names, then):
+        """then({name: (values (n,), segments (n, 4) R, Z of both ends)
+        or None}) once the run's wall quantities of names (walldep,
+        wallrad, ...: on their own segments, else on the first wall
+        elements of b2plot, the B2.5 ones for a B2.5 quantity) are here
+        (asked from b2plot); values: the first column."""
+        self._ask([("wall", n) for n in names],
+                  lambda got: then({n: got[("wall", n)] for n in names}))
+
+    def first_wall(self):
+        """The first wall of the run as drawn (its structure, else its
+        vessel): segments (n, 4) R0, Z0, R1, Z1 in m, or None."""
+        run = self.tab.run
+        if run is None:
+            return None
+        seg = next((s for s in (run.layers.get(k) for k in (
+            "structure", "vessel")) if s is not None and len(s)), None)
+        return None if seg is None else np.asarray(seg, float)[:, :4]
+
     def _targets(self, tfaces, faces):
         run = self.tab.run
         if tfaces is None or faces is None or run is None:
@@ -134,6 +155,13 @@ class DeviceHost:
         if data is None or q.source == "tfaces" or (q.source == "faces"
                                                     and not q.name):
             self.fields[key] = data
+        elif q.source == "wall":        # B2.5 ones: the first wall elements
+            run = self.tab.run
+            seg = np.asarray(wall_segments(run, data), float) if run is not \
+                None else np.zeros((0, 4))
+            values = np.asarray(wall_values(data, (0,)), float)
+            self.fields[key] = (values, seg[:values.size]) if len(seg) >= \
+                values.size else None
         else:
             self.fields[key] = np.asarray(data.values, float)
             if q.source == "matrix":
@@ -149,10 +177,15 @@ class DeviceHost:
         return FigureView(self.tab.settings)
 
     def show_place(self, points, label=""):
-        """The places compared (points (n, 2) along a line) glowing on the
-        2D plot while the tab is shown."""
-        self.place = None if points is None else (
-            np.asarray(points, float), label)
+        """The places compared (points (n, 2) along a line, or a list of
+        such arrays: several lines, each its own) glowing on the 2D plot
+        while the tab is shown."""
+        if points is None:
+            self.place = None
+        elif isinstance(points, (list, tuple)):
+            self.place = ([np.asarray(p, float) for p in points], label)
+        else:
+            self.place = (np.asarray(points, float), label)
         self.draw()
 
     def show_lines(self, sets, changed=None, *_):
@@ -251,7 +284,8 @@ class DeviceHost:
         if not self.shown or self.place is None:
             self.marks.clear()
         else:
-            self.marks.show(place=("line", self.place[0]),
+            self.marks.show(place=("lines" if isinstance(self.place[0], list)
+                                   else "line", self.place[0]),
                             label=self.place[1])
         self._draw_lines()
         self.tab.canvas.draw_idle()
@@ -261,6 +295,11 @@ class DeviceHost:
 
     def dark(self):
         return theme.is_dark()
+
+    def colours(self):
+        """The colours of the theme shown ({name: "#rrggbb"}: text,
+        disabled, disabled_text, border, ...)."""
+        return dict(theme.COLORS[theme.name()])
 
     def value(self, key, default=None):
         """A setting kept between sessions (JSON), default if none."""

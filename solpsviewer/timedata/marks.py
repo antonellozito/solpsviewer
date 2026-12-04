@@ -100,7 +100,8 @@ class Marks:
 
     def show(self, place=None, label="", chords=(), chosen=None,
              hover=None):
-        """place: ("point", (1, 2)) or ("line", (n, 2)) with its label, or
+        """place: ("point", (1, 2)), ("line", (n, 2)) or ("lines", [(n, 2)
+        each]: several lines, each its own) with its label, or
         chords: [(number, [(n, 2) parts], look)], each drawn as its tab
         says (chordplots.draw_chord), the one numbered chosen glowing in
         its colour, the one hover lighter."""
@@ -109,8 +110,15 @@ class Marks:
         colour = theme.rgb(COLOUR)
         if place is not None:
             kind, xy = place
-            ok = np.isfinite(xy).all(axis=1)
-            xy = xy[ok]
+            if kind == "lines":             # each its own line: NaN rows between them break it
+                parts = [np.asarray(p, float) for p in xy]
+                parts = [p[np.isfinite(p).all(axis=1)] for p in parts]
+                parts = [p for p in parts if len(p)]
+                gap = np.full((1, 2), np.nan)
+                xy = np.vstack([q for p in parts for q in (p, gap)][:-1]) if parts else np.empty((0, 2))
+                kind = "line"
+            else:
+                xy = xy[np.isfinite(xy).all(axis=1)]
             if not len(xy):
                 return self._done()
             if kind == "line":
@@ -123,7 +131,7 @@ class Marks:
                                 zorder=ZORDER + 0.1)
                 self._add(line)
                 self._add(dots)
-                at = xy[np.argmax(xy[:, 1])]    # the label at the top end
+                at = xy[np.nanargmax(xy[:, 1])]     # the label at the top end
             else:
                 dot, = ax.plot(xy[:, 0], xy[:, 1], linestyle="none",
                                marker="o", markersize=11, color=colour,

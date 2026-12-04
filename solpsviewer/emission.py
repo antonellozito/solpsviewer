@@ -16,6 +16,11 @@ directions).
   each fit in its own range of the AMJUEL file (EIRENE takes the 400 eV
   limit of H.12 2.0c for all the line fits, so its emiss and emissmol
   differ from these lines where Te is above 400 eV).
+- ne of every AMJUEL fit held in 1e14 to 1e22 m^-3, the density range of
+  the AMJUEL fits (1e8 to 1e16 cm^-3, continued constant beyond it): the
+  same as the range of each fit for those that give one, and the fits
+  without one (the H2+/H2 ratio H.12 2.0c) not taken far below the
+  densities of their data (EIRENE takes them there).
 - Impurity lines of the adf15 files (b2plot npec): excitation times ne and
   the stage density (the EIRENE atoms for the neutral stage), recombination
   times ne and the next stage, charge exchange times the hydrogen atoms
@@ -162,7 +167,7 @@ class RunEmission:
         self.te_rate = te(0.1)          # rates: Te cut at 0.1 eV
         self.te_energy = te(0.02)       # energy rates: TVAC
         self.te_line = te(math.exp(-2.30))      # emissivity.f: ln Te >= -2.3
-        self.ne_fit = "max(ne, rtom(1e14))"      # fits: ne >= 1e8 cm^-3
+        self.ne_fit = "min(max(ne, rtom(1e14)), rtom(1e22))"   # 1e8-1e16 cm^-3
         pm = (_json(r, "eirene_physics_model.input.json") or {}).get(
             "PHYSICS_MODEL", {})
         ss = pm.get("SPECIES_SPEC", {})
@@ -557,7 +562,7 @@ class RunEmission:
 
         def amj(h, r, two=True):
             return "samju('AMJUEL', '%s', '%s', 'OT', %s%s)" % (
-                h, r, self.te_line, ", ne" if two else "")
+                h, r, self.te_line, ", " + self.ne_fit if two else "")
         r20c = amj("H.12", "2.0c")
         return {
             "atoms": (amj("H.12", "2.1.5" + x), atoms),

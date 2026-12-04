@@ -1,6 +1,7 @@
 """Plot settings of the 2D tab as a dictionary: the quantity, its
 species and plot type, every option of the quantity panel, the layers and
-the view; kept over Reload run and live updates."""
+the view, what the Run tracing tabs show; kept over Reload run and live
+updates."""
 
 from ..panels.layers import ColorButton
 from solpspy.qt import QtWidgets, Qt
@@ -101,7 +102,8 @@ def capture(tab):
             "seeds": [[float(x), float(y)] for x, y in panel.streams.seeds],
             "view": [float(v) for v in tab.plot.get_view()],
             "panel": _values(panel), "layers": _values(tab.layers.rows),
-            "run": tab.run.rundir if tab.run is not None else ""}
+            "run": tab.run.rundir if tab.run is not None else "",
+            "tracing": tab.tracing.capture()}
 
 
 def restore(tab, st, view=True):
@@ -123,6 +125,8 @@ def restore(tab, st, view=True):
                                          "wall_species", "overlay_species")):
         menu.wanted = st.get(key)
     tab._set_quantities()
+    if st.get("tracing"):               # what the Run tracing tabs show
+        tab.tracing.restore(st["tracing"])
     if panel.time_box.page() is not None:   # no quantity plotted there
         if view and st.get("view"):
             tab.plot.set_view(st["view"])

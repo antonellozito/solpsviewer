@@ -1572,6 +1572,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.balance.apply_theme()
         self.tracing.apply_theme()
         self.imas.apply_theme()
+        getattr(self.device_page, "apply_theme", lambda: None)()
         self.mode3d.follow()
         self.canvas.draw_idle()
 
