@@ -5,7 +5,7 @@ fields through b2plot (role "device"), plots as those of the other pages
 plot, lines of sight with their places drawn there and a quantity of the
 run plotted there (only while the tab is shown), settings kept between sessions, the status line;
 the face arrays, the faces of the grid targets and the wall quantities
-through b2plot."""
+through b2plot; the line shapes of the spectra (lineshape())."""
 
 import json
 
@@ -175,6 +175,13 @@ class DeviceHost:
     # ---------------------------------------------------------- the page
     def figure_view(self):
         return FigureView(self.tab.settings)
+
+    def lineshape(self):
+        """The line shapes of the spectra of solpsviewer (tools.lineshape:
+        profiles, grid, line_curves, continua, mass, centre), for the
+        synthetic spectra of a device page."""
+        from .tools import lineshape
+        return lineshape
 
     def show_place(self, points, label=""):
         """The places compared (points (n, 2) along a line, or a list of

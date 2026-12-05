@@ -45,7 +45,8 @@ with:
       3D) only while checked, else the plots of any device;
   page(host) (optional): the page of the device tab (a widget), host the
       DeviceHost of devicehost.py (the run as plain data, its cell fields,
-      plots, the places compared glowing on the 2D plot, settings)."""
+      plots, the places compared glowing on the 2D plot, the line shapes
+      of the spectra, settings)."""
 
 import importlib
 import importlib.util
