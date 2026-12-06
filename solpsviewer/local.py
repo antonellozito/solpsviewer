@@ -4,9 +4,11 @@ SOLPSVIEWER_ENGINE chooses the source of the data: "b2plot" (b2pl.exe
 only), "mixed" (the default: the local engine answers what it can, b2pl.exe
 the rest) or "local" (no b2pl.exe; what the local engine cannot answer
 returns no data). The local engine serves runs with a 3.2 b2fgmtry; other
-runs go to b2pl.exe whole. It answers with the decoded messages b2pl.exe
-would send (values in double precision), so the client (data.Run) reads
-both alike.
+runs go to b2pl.exe whole. Requests on the plasma state are answered here
+only when the run has a b2fplasma of version 03.002.001 or later (older
+ones lack sources b2pl.exe computes again). It answers with the decoded
+messages b2pl.exe would send (values in double precision), so the client
+(data.Run) reads both alike.
 """
 
 import collections
@@ -20,6 +22,8 @@ import traceback
 import numpy as np
 
 from .engine import catalogue
+from .engine.run import Run
+from .engine.stack import Machine
 from .files import eirene as eirene_files
 from .files import geometry
 from .files import movies
@@ -30,6 +34,9 @@ from .mesh import derive, messages, wall as wall_mod
 
 ENGINES = ("b2plot", "mixed", "local")
 INIT = "help\nguigeom\nguimvinf"
+MESH = (INIT, "guifgeom", "guitface")
+# the first b2fplasma version holding all the sources of the run
+PLASMA_VERSION = "03.002.001"
 # depths of the seven stacks of b2plot after a request (SYNC)
 CLEAN = (0, 0, 0, 0, 0, 0, 1)
 
@@ -135,22 +142,55 @@ class LocalEngine:
     def __init__(self, folder):
         self.folder = folder
         self._loaded = False
+        self._lock = threading.Lock()
+        # netCDF4 turns off the HDF5 error printing of the thread that
+        # imports it: import it here (GUI thread), not first in the worker,
+        # or every netCDF file the GUI writes prints HDF5 diagnostics
+        try:
+            import netCDF4                      # noqa: F401
+        except ImportError:
+            pass
 
     def answers(self, body):
-        return body in (INIT, "guifgeom", "guitface")
+        if body in MESH:
+            return True
+        try:
+            self._load()
+        except Exception:                       # noqa: BLE001 (b2pl.exe
+            return False                        # answers; init says why)
+        return self.run is not None and Machine(self.run).supported(body)
 
     def _load(self):
-        if self._loaded:
-            return
-        f = self.folder
-        self.header = StateHeader(f)
-        self.b2mn = B2mn(f)
-        self.mesh = derive.load(f, _GRIDS.pop(os.path.realpath(f), None))
-        self.console = list(self.mesh.console)
-        self.use_eirene = self.b2mn.get_int("b2mndr_eirene", 0)
-        self.f44 = eirene_files.fort44(f) if self.use_eirene else None
-        self.tri = eirene_files.triangles(f) if self.use_eirene else None
-        self._loaded = True
+        with self._lock:
+            if self._loaded:
+                return
+            f = self.folder
+            self.header = StateHeader(f)
+            self.b2mn = B2mn(f)
+            self.mesh = derive.load(f, _GRIDS.pop(os.path.realpath(f),
+                                                  None))
+            self.console = list(self.mesh.console)
+            self.use_eirene = self.b2mn.get_int("b2mndr_eirene", 0)
+            self.f44 = eirene_files.fort44(f) if self.use_eirene else None
+            self.tri = eirene_files.triangles(f) if self.use_eirene \
+                else None
+            self.label = run_label(self.b2mn.label)
+            self.run = self._plasma_run()
+            self._loaded = True
+
+    def _plasma_run(self):
+        """The run of the requests on the plasma state, or None when
+        b2pl.exe answers them (no b2fplasma, or an older one)."""
+        h = self.header
+        path = os.path.join(self.folder, "b2fplasma")
+        if not os.path.isfile(path):
+            return None
+        species = [species_name(h.zn[i], h.zamin[i], h.zamax[i], h.am[i])
+                   for i in range(h.ns)]
+        run = Run(self.folder, self.mesh, self.b2mn, h, species, self.label)
+        if run.plasma.version < PLASMA_VERSION:
+            return None
+        return run
 
     def answer(self, body):
         """(messages, console lines) of a request."""
@@ -161,7 +201,9 @@ class LocalEngine:
         if body == "guitface":
             offset = self.b2mn.get_int("b2mwti_target_offset", 1)
             return [messages.target_faces(m, offset)], []
-        return self._init()
+        if body == INIT:
+            return self._init()
+        return Machine(self.run).execute(body)
 
     def _init(self):
         m, f, out = self.mesh, self.folder, []
@@ -222,7 +264,7 @@ class LocalEngine:
             isClassicalGrid=m.isClassicalGrid, nx=m.nx, ny=m.ny, ns=h.ns,
             natm=natm, nmol=nmol, nion=nion, ntrii=ntrii, nbnd=wall.nbnd,
             with_eirene=self.use_eirene, time=h.time,
-            label=run_label(self.b2mn.label), nsp=h.ns, species=species)
+            label=self.label, nsp=h.ns, species=species)
 
 
 # ---------------------------------------------------------------- backends

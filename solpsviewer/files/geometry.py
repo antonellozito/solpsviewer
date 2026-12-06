@@ -55,6 +55,7 @@ def read(folder):
             out[name] = f.get(name).reshape(shape, order="F")
     else:
         out["nx"] = out["ny"] = -1
+    out["_file"] = f                       # the other arrays, on demand
     out["topology"] = None
     if "topoflag" in f:
         counts = f.get("nX")

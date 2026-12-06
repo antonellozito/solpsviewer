@@ -1,6 +1,6 @@
 """b2mn.dat as b2pl.exe reads it: the run label (*label) and the code
 parameters after *endphy ('name' 'value', the last one given counts);
-the ranges of structure labels of the boundary conditions."""
+the variables of the namelist files (b2.boundary.parameters, ...)."""
 
 import os
 import re
@@ -44,38 +44,75 @@ class B2mn:
             return default
 
 
-def boundary_ranges(folder, filename="b2.boundary.parameters"):
-    """(bcstart, bcend) of each boundary condition of the namelist
-    &boundary (found as B2.5 finds it), or None without the file. Only
-    nbc, bcstart and bcend are read; values may repeat as n*value."""
+    def get_real(self, name, default):
+        """ipgetr: the real value of name, default without it."""
+        v = self.params.get(name.lower())
+        if v is None:
+            return default
+        try:
+            return float(v.replace("d", "e").replace("D", "E"))
+        except ValueError:
+            return default
+
+
+def namelist(folder, filename, group, names, lower=None):
+    """{name: {index: value}} of the variables names (lower case) of the
+    namelist &group of a run file (found as B2.5 finds it), None without
+    the file. Values are int, float or text (quotes removed); n*value
+    repeats; an indexed assignment name(k) starts at k, a plain one at
+    the lower bound of the array (lower: {name: bound}, else 1)."""
     from .find import path
     p = path(folder, filename)
     if p is None:
         return None
     with open(p, errors="replace") as f:
         text = f.read()
-    m = re.search(r"&boundary\b(.*?)(^\s*/|&end)", text, re.I | re.S | re.M)
-    if m is None:
-        return []
-    body = re.sub(r"!.*", "", m.group(1))
+    m = re.search(r"&%s\b(.*?)(^\s*/|&end)" % group, text,
+                  re.I | re.S | re.M)
     found = {}
+    if m is None:
+        return found
+    body = re.sub(r"!.*", "", m.group(1))
     for name, first, values in _ASSIGN.findall(body):
         name = name.lower()
-        if name not in ("nbc", "bcstart", "bcend"):
+        if name not in names:
             continue
-        start = int(first.split(",")[0]) if first else 1
+        start = int(first.split(",")[0]) if first else \
+            (lower or {}).get(name, 1)
         items = []
-        for word in re.split(r"[\s,]+", values.strip()):
-            if not word:
-                continue
-            if "*" in word:
-                n, v = word.split("*", 1)
-                items += [int(v)] * int(n)
-            else:
-                items.append(int(word))
+        for word in re.findall(r"\d+\*'[^']*'|'[^']*'|\"[^\"]*\"|[^\s,]+",
+                               values):
+            n, v = 1, word
+            r = re.fullmatch(r"(\d+)\*(.+)", word)
+            if r:
+                n, v = int(r.group(1)), r.group(2)
+            items += [_value(v)] * n
         arr = found.setdefault(name, {})
         for k, v in enumerate(items):
             arr[start + k] = v
+    return found
+
+
+def _value(word):
+    if word[:1] in "'\"":
+        return word[1:-1]
+    try:
+        return int(word)
+    except ValueError:
+        pass
+    try:
+        return float(word.replace("d", "e").replace("D", "E"))
+    except ValueError:
+        return word
+
+
+def boundary_ranges(folder, filename="b2.boundary.parameters"):
+    """(bcstart, bcend) of each boundary condition of the namelist
+    &boundary, or None without the file."""
+    found = namelist(folder, filename, "boundary",
+                     ("nbc", "bcstart", "bcend"))
+    if found is None:
+        return None
     nbc = found.get("nbc", {}).get(1, 0)
     lo, hi = found.get("bcstart", {}), found.get("bcend", {})
     return [(lo.get(i, 0), hi.get(i, 0)) for i in range(1, nbc + 1)]

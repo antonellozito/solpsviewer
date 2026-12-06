@@ -44,6 +44,7 @@ class Mesh:
         for name, value in grid.items():
             if name != "topology":
                 setattr(self, name, value)
+        self._extra = {}
         self.b2mn = B2mn(folder)
         self.nreg = int(self.cvReg.max())
         self.topo = grid["topology"]
@@ -53,10 +54,30 @@ class Mesh:
         else:
             self._find_points()
         self._closed_surfaces()
+        self._five_point_stencil()
         self._psi_direction()
         if self.b2mn.get_int("b2mndr_temp_ignore_geo", 0) == 0:
             self._orient_targets()
         self._boundary_conditions(folder)
+
+    # b2fgmtry arrays of more than one column (others are 1D)
+    _COLUMNS = dict(cvBb=4, fcBb=4, vxBb=4, cvEb=3, cvQgam=2, fcHc=2,
+                    fcQgam=2, fcQbet=2, ftCvP=2, ftFcP=2)
+
+    def __getattr__(self, name):
+        """A b2fgmtry array not read at the start (cvBb, fcHc, ...), read
+        when first used, as (n, k) for k columns."""
+        if name.startswith("_") or "_file" not in self.__dict__:
+            raise AttributeError(name)
+        if name not in self._extra:
+            a = self._file.get(name)
+            if a is None or isinstance(a, str):
+                raise AttributeError(name)
+            k = self._COLUMNS.get(name, 1)
+            if k > 1:
+                a = a.reshape(k, -1).T
+            self._extra[name] = a
+        return self._extra[name]
 
     def has(self, name):
         a = getattr(self, name, None)
@@ -287,6 +308,23 @@ class Mesh:
         self.cvOnClosedSurface = closed
 
     # ---- direction in which psi grows radially
+    def _five_point_stencil(self):
+        """With b2mndr_use_9pt_stencil 0 (classical grids only) B2.5
+        drops the cross terms: fcQalf(:,1) and fcQgam(:,1) of the
+        poloidal faces, fcQgam(:,1) and fcQbet(:,0) of the radial ones."""
+        if self.b2mn.get_int("b2mndr_use_9pt_stencil", 1) != 0:
+            return
+        if self.isClassicalGrid != 1:
+            raise MeshError("5-point stencil option not supported for "
+                            "unstructured grids")
+        nfx = int(self.imapFcx.max())
+        self.fcQalf = self.fcQalf.copy()
+        self.fcQalf[:nfx, 1] = 0.0
+        gam, bet = self.fcQgam.copy(), self.fcQbet.copy()
+        gam[:, 1] = 0.0
+        bet[nfx:, 0] = 0.0
+        self._extra["fcQgam"], self._extra["fcQbet"] = gam, bet
+
     def _psi_direction(self):
         self.psi_increasing = True
         if self.topo is not None and self.topoID == 0:
