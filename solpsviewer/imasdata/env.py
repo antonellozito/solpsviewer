@@ -10,7 +10,7 @@ import os
 import subprocess
 import sys
 
-from solpspy import requirements
+from ..environment import child_environment
 
 PROBE = ("import sys, imas, imas_core; v = getattr(imas, '__version__', '0');"
          " sys.exit(0 if hasattr(imas, 'DBEntry') and hasattr(imas, "
@@ -29,7 +29,7 @@ def environment():
 
 
 def _candidates():
-    env = requirements.child_environment()
+    env = child_environment()
     seen, out = set(), []
     for folder in env.get("PATH", "").split(os.pathsep):
         for name in ("python3", "python"):
@@ -59,7 +59,7 @@ def reader_python():
         except (OSError, subprocess.SubprocessError):
             ok = False
         if ok:
-            return cmd, requirements.child_environment()
+            return cmd, child_environment()
     paths, env = _candidates()
     own = os.path.realpath(sys.executable)
     for path in paths:

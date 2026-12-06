@@ -11,7 +11,7 @@ from dataclasses import replace
 
 from ..panels.glyphs import LineStyleChooser, MarkerChooser, WidthChooser
 from ..panels.layers import ColorButton
-from solpspy.qt import QtCore, QtGui, QtWidgets, Qt
+from ..qt import QtCore, QtGui, QtWidgets, Qt
 from . import style
 
 

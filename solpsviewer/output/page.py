@@ -10,7 +10,7 @@ import os
 
 from matplotlib.figure import Figure
 
-from solpspy.b2plot import labels
+from .. import labels
 from ..plot.snapshot import render_snapshot
 from ..plot.texts import fit_size
 

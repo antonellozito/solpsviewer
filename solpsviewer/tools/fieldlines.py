@@ -17,9 +17,9 @@ import math
 
 import numpy as np
 
-from solpspy.run_plots.geometry import GEOMETRY
 from ..plot.scalar import node_values
 from . import cellfiles, inspect
+from .cellfiles import GEOMETRY
 
 GRID = 900                  # grid points along the longer side
 STEP = 0.004                # poloidal step (m)

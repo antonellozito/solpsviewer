@@ -9,7 +9,7 @@ import numpy as np
 from matplotlib import colors as mcolors
 from matplotlib import patheffects
 
-from solpspy import theme
+from .. import theme
 
 STRATUM = "#00c8ff"                 # segments of a recycling stratum
 # colours of the roles of the total balance plots, shared by both plots and

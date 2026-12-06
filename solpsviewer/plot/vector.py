@@ -12,7 +12,7 @@ from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
 
 from .scalar import node_values
-from solpspy import theme
+from .. import theme
 from ..tools import births, lic
 from .styles import cmap_for, norm_for
 from .tracers2d import Tracers2D

@@ -10,8 +10,7 @@ import numpy as np
 from matplotlib.colors import LogNorm, SymLogNorm
 from matplotlib.ticker import LogFormatterSciNotation, LogLocator, MaxNLocator
 
-from solpspy.b2plot import labels
-from solpspy import theme
+from .. import labels, theme
 
 PLACEHOLDER = "Plasma quantity"
 TICK_DIGITS = 4                 # most digits of a colour-bar tick label

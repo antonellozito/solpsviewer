@@ -9,9 +9,9 @@ near its first corner."""
 import numpy as np
 from matplotlib.lines import Line2D
 
-from solpspy import theme
+from .. import theme
 from ..balances.style import glow
-from solpspy.qt import QtWidgets, Signal
+from ..qt import QtWidgets, Signal
 
 MODES = (
     ("Inspect\ncell", "inspect", "Click a B2.5 cell or an EIRENE triangle: "

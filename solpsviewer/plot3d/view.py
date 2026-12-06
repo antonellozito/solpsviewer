@@ -14,7 +14,7 @@ import time
 
 import numpy as np
 
-from solpspy.qt import QtCore, QtGui, QtWidgets, Signal
+from ..qt import QtCore, QtGui, QtWidgets, Signal
 from .navigate import Navigator
 from .scene import Scene3D
 from ..tools.tracers import FRAME

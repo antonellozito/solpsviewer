@@ -10,7 +10,7 @@ import os
 
 import numpy as np
 
-from solpspy.qt import QtCore
+from ..qt import QtCore
 
 READER = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                       "reader.py")

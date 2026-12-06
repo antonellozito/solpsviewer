@@ -7,7 +7,7 @@ import numpy as np
 from matplotlib import colormaps
 from matplotlib.colors import ListedColormap, LogNorm, Normalize, SymLogNorm
 
-from solpspy import theme
+from .. import theme
 
 KINDS_FLAT = ("patch", "contourf", "contour")   # on the R, Z axes
 KINDS_VECTOR = ("quiver", "stream", "quiverstream", "texture",

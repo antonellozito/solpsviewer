@@ -14,10 +14,9 @@ import re
 
 import numpy as np
 
-from solpspy.b2plot import labels
-from solpspy.qt import QtCore, QtWidgets, Qt
-from .. import catalog
-from solpspy import theme
+from .. import labels
+from ..qt import QtCore, QtWidgets, Qt
+from .. import catalog, theme
 from ..balances.fort44 import Fort44
 from ..model import split_unit
 from ..output import printfig

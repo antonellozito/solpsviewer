@@ -4,7 +4,7 @@ the tree of the quantity drawn as contour lines over the plasma plot
 scale and the volume regions (Overlay plot options), the levels and the
 lines (Overlay contours)."""
 
-from solpspy.qt import QtWidgets
+from ..qt import QtWidgets
 from .options import LevelsBox, RegionsMenu
 from .plotopts import ColourBox, LinesBox
 

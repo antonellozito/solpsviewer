@@ -10,7 +10,7 @@ part of its own when it is not negligible."""
 import numpy as np
 
 from ..model import split_unit
-from solpspy.b2plot import labels
+from .. import labels
 
 SPLITS = {
     "fnax fnay": ("fnaxpll fnaypll", "fnaxnanm fnaynanm",

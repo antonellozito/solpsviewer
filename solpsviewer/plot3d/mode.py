@@ -12,10 +12,9 @@ import sys
 
 import numpy as np
 
-from solpspy.qt import QtCore, QtWidgets, opengl_composition, opengl_works, \
+from ..qt import QtCore, QtWidgets, opengl_composition, opengl_works, \
     remote_display
-from solpspy import theme
-from .. import devices
+from .. import devices, theme
 from ..output import printfig
 from ..panels.layers import left_form
 from ..panels.view3d import Options3D
@@ -217,8 +216,8 @@ class Mode3D(QtCore.QObject):
 
     def _create(self):
         """The view, once (PyVista needed)."""
-        from solpspy import requirements
-        missing = requirements.problems(False, list(NEED))
+        from .. import environment
+        missing = environment.problems(False, list(NEED))
         err = None
         window = QtWidgets.QApplication.platformName() not in (
             "offscreen", "minimal")

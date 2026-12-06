@@ -5,8 +5,8 @@ the species of the run with choices are in the plasma tree."""
 
 from ..expression import FUNCTIONS, ExpressionError
 from ..presets import PRESETS
-from solpspy.scaling import Scaled
-from solpspy.qt import QtWidgets, Qt
+from ..scaling import Scaled
+from ..qt import QtWidgets, Qt
 
 
 class CalculatorDialog(Scaled, QtWidgets.QDialog):

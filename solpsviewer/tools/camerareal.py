@@ -7,9 +7,9 @@ image once per channel), and the spectrum along the rays of a pixel."""
 
 import numpy as np
 
-from solpspy.qt import QtCore, QtWidgets, Qt, Signal
+from ..qt import QtCore, QtWidgets, Qt, Signal
 from ..panels.layers import spin
-from solpspy.scaling import Scaled
+from ..scaling import Scaled
 from . import camera, lineshape, measure, realistic
 from .figure import FigureView
 from .spectrum import SHAPE_POINTS, fit_x, shape_text

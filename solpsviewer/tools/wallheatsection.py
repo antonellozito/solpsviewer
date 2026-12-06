@@ -13,10 +13,10 @@ conductance, toroidal tiles, their gap and tilt; the elements of the rows
 selected highlighted on the plot) and the summary (the hottest point, the
 powers on the wall)."""
 
-from solpspy.qt import QtCore, QtGui, QtWidgets, Qt
-from solpspy import theme
+from ..qt import QtCore, QtGui, QtWidgets, Qt
+from .. import theme
 from ..panels.layers import left_form
-from solpspy.scaling import squeezable
+from ..scaling import squeezable
 from . import wallheat
 from .camerasection import _spin
 from .sections import _button, _text

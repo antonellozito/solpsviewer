@@ -8,7 +8,7 @@ its plot when the column scrolls and shrinks to stay in the window."""
 
 import re
 
-from solpspy.qt import QtCore, QtGui, QtWidgets
+from ..qt import QtCore, QtGui, QtWidgets
 from . import equations, plots
 from .tip import EquationTip
 from .views import Output, PlotView

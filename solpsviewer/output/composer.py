@@ -5,11 +5,10 @@ options of Save plot. The interactive plot of the tab stays one."""
 import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 
-from solpspy.b2plot import labels
-from solpspy import theme
+from .. import labels, theme
 from . import page, printfig
-from solpspy.scaling import Scaled
-from solpspy.qt import QtCore, QtGui, QtWidgets, Qt, Signal
+from ..scaling import Scaled
+from ..qt import QtCore, QtGui, QtWidgets, Qt, Signal
 
 PREVIEW_DPI = 60
 

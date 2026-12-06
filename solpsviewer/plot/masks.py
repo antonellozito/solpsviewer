@@ -7,7 +7,7 @@ from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
-from solpspy import theme
+from .. import theme
 
 CELL_ZORDER, FACE_ZORDER = 2.5, 5.6     # over the field, the wall strip
 LEGEND = dict(fontsize=6.5, framealpha=0.85, borderpad=0.4,

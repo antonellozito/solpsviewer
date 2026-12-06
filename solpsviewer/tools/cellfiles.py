@@ -10,8 +10,8 @@ import re
 
 import numpy as np
 
-from solpspy.run_plots.geometry import GEOMETRY
-
+# the geometry files of a run, the unstructured one first
+GEOMETRY = ("b2fgmtry_us", "b2fgmtry")
 SEARCH = ("", os.pardir, os.path.join(os.pardir, "baserun"),
           os.path.join(os.pardir, os.pardir, "baserun"))
 _HEAD = re.compile(r"^\*cf:\s+(\w+)\s+(\d+)\s+(\S+)[^\n]*\n", re.M)

@@ -5,8 +5,8 @@ and the vector plot options) and the labels."""
 import numpy as np
 
 from ..plot.styles import LabelStyle
-from solpspy.scaling import Number
-from solpspy.qt import QtWidgets, Signal
+from ..scaling import Number
+from ..qt import QtWidgets, Signal
 from .layers import ColorButton, left_form, spin
 
 LEVEL_MODES = [("Number of levels", "number"), ("Step", "step"),

@@ -6,9 +6,9 @@ box), in the colours of the theme; menus of words shown short when closed
 
 from matplotlib import colormaps
 
-from solpspy import theme
+from .. import theme
 from ..plot.styles import DIVERGING
-from solpspy.qt import QtCore, QtGui, QtWidgets, Qt, Signal
+from ..qt import QtCore, QtGui, QtWidgets, Qt, Signal
 
 CMAPS = [n for n in (
     "jet", "turbo", "rainbow", "gnuplot", "hot", "cool", "spring", "summer",

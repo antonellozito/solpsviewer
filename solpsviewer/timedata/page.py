@@ -10,13 +10,13 @@ averages against the chord number and in time."""
 import html
 import re
 
-from solpspy.qt import QtCore, QtWidgets, Qt, Signal
+from ..qt import QtCore, QtWidgets, Qt, Signal
 from .. import catalog
 from ..panels.quantity import (MOVIE_ROWS, SingleClicks, fill_tree,
                                make_tree, mark_group, tree_height)
 from ..panels.species import SpeciesMenu
 from ..panels.timebox import FrameBox
-from solpspy.scaling import squeezable
+from ..scaling import squeezable
 from ..tools.figure import FigureView
 from ..tools.sections import ChordSums, ChordTab, _button
 

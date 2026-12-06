@@ -12,8 +12,7 @@ import numpy as np
 from matplotlib.collections import LineCollection
 from matplotlib.legend_handler import HandlerLineCollection
 
-from solpspy.b2plot import labels
-from solpspy import theme
+from .. import labels, theme
 from ..tools.figure import LogLabels
 from . import style
 from .kinds import KINDS

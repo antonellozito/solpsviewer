@@ -11,7 +11,7 @@ b2plot)."""
 
 import numpy as np
 
-from solpspy.b2plot import labels
+from .. import labels
 from . import cellfiles, equilibrium, regions
 
 HEADER = ["Quantity", "Name", "Value", "Unit"]

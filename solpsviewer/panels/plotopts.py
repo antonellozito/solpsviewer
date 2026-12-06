@@ -5,9 +5,9 @@ options of the wall plot (WallStyle)."""
 
 from ..plot.styles import MONO, WallStyle
 from ..plot.vector import NUM_ARROWS
-from solpspy.scaling import Number
+from ..scaling import Number
 from ..tools import births
-from solpspy.qt import QtCore, QtGui, QtWidgets, Signal
+from ..qt import QtCore, QtGui, QtWidgets, Signal
 from .glyphs import CmapChooser, LineStyleChooser, WidthChooser
 from .layers import ColorButton, left_form, spin, style_combo
 

@@ -6,7 +6,7 @@ drawn or not with its name, the colour, width and line style of its lines;
 colour, marker size and marker; "both", the row of its lines and under it
 one for its places (drawn or not). It lists only what the page draws now."""
 
-from solpspy.qt import QtWidgets, Signal
+from ..qt import QtWidgets, Signal
 from .glyphs import LineStyleChooser, MarkerChooser, SizeChooser, \
     WidthChooser
 from .layers import ColorButton, MARKER_SIZES, _narrow

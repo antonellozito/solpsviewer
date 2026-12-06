@@ -12,10 +12,10 @@ at a time, only the profiles and sums kept)."""
 
 import numpy as np
 
-from solpspy.b2plot import labels
-from solpspy.qt import QtCore, QtWidgets, Qt
+from .. import labels
+from ..qt import QtCore, QtWidgets, Qt
 from ..model import split_unit
-from solpspy.scaling import squeezable
+from ..scaling import squeezable
 from . import chordplots, inspect, measure
 from .base import MouseTools
 from .cameratool import CameraTool

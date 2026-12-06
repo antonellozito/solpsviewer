@@ -7,8 +7,8 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
-from solpspy import theme
-from solpspy.qt import QtGui, QtWidgets, Qt
+from .. import theme
+from ..qt import QtGui, QtWidgets, Qt
 from . import style
 
 PAD = 0.6                           # font sizes around the text

@@ -6,8 +6,8 @@ middle when the line does not fit; the whole line is its tool tip."""
 
 import re
 
-from solpspy.b2plot import labels
-from solpspy.qt import QtCore, QtWidgets, Qt
+from . import labels
+from .qt import QtCore, QtWidgets, Qt
 
 SEP = " - "
 EIRENE = (("atom", "a"), ("molecule", "m"), ("test ion", "i"))

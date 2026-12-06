@@ -14,7 +14,7 @@ import subprocess
 
 import numpy as np
 
-from solpspy.qt import QtCore, QtWidgets, Qt
+from ..qt import QtCore, QtWidgets, Qt
 from . import moviefile, state
 
 SHARE = 0.5                     # of the memory available, for the images

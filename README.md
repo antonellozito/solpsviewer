@@ -7,8 +7,8 @@ computed by the Fortran b2plot of the SOLPS-ITER installation (b2pl.exe);
 solpsviewer draws them with matplotlib, Qt and PyVista.
 
 solpsviewer is not a pip package. It works only inside a SOLPS-ITER
-installation: it runs on the SOLPS-ITER Python and imports the Python tools
-of the installation (`$SOLPSTOP/lib/python`).
+installation: it runs on the SOLPS-ITER Python and imports the b2plot data
+channel of the Python tools of the installation (`$SOLPSTOP/lib/python`).
 
 ## Install
 

@@ -18,9 +18,9 @@ import textwrap
 import numpy as np
 from matplotlib.path import Path
 
-from solpspy.qt import QtCore, QtGui, QtWidgets, Qt
-from solpspy import theme
-from solpspy.scaling import squeezable
+from ..qt import QtCore, QtGui, QtWidgets, Qt
+from .. import theme
+from ..scaling import squeezable
 from ..tools.sections import _button
 from . import neutrals, style
 from .section import combo

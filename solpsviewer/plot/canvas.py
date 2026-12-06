@@ -13,8 +13,7 @@ from dataclasses import replace
 import numpy as np
 import matplotlib.tri as mtri
 
-from solpspy.b2plot import labels
-from solpspy import theme
+from .. import labels, theme
 from .overlays import LayerMixin
 from .scalar import ScalarMixin
 from .masks import MaskMixin

@@ -4,9 +4,9 @@ from dataclasses import replace
 
 from matplotlib import colors as mcolors
 
-from solpspy import theme
+from .. import theme
 from ..plot.styles import LAYERS, LayerStyle
-from solpspy.qt import QtCore, QtGui, QtWidgets, Signal
+from ..qt import QtCore, QtGui, QtWidgets, Signal
 from .glyphs import LineStyleChooser, SizeChooser, WidthChooser
 
 # Why a layer can be missing in a run

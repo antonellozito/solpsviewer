@@ -6,7 +6,7 @@ asked for by Flow while the layer is shown)."""
 import numpy as np
 import matplotlib.tri as mtri
 
-from solpspy import theme
+from .. import theme
 
 ZORDER = 5.6                    # over the plasma and vector plots
 

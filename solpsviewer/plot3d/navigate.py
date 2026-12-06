@@ -15,7 +15,7 @@ under the cursor, which it then looks at."""
 
 import numpy as np
 
-from solpspy.qt import Qt, QtCore
+from ..qt import Qt, QtCore
 from ..tools import revolve
 
 PAN_PER_SECOND = 0.30           # heights of the view a second (keys)

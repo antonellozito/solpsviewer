@@ -10,8 +10,7 @@ groups only sort the list for the user; the names are the b2plot labels.
 import re
 from dataclasses import dataclass, replace
 
-from solpspy.b2plot import labels
-from . import describe
+from . import describe, labels
 from .expression import ExpressionError, Translator, names_of
 from .model import split_unit
 

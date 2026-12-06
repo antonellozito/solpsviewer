@@ -11,7 +11,7 @@ import os
 
 import numpy as np
 
-from solpspy.qt import QtWidgets
+from ..qt import QtWidgets
 from .. import catalog
 from ..model import Field, split_unit
 from ..tools import cellfiles
@@ -34,7 +34,7 @@ def _number(v):
 
 
 def _plain(text):
-    from solpspy.b2plot import labels
+    from .. import labels
     return labels.tex_to_plain(text)
 
 

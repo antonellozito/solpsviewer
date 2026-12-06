@@ -4,7 +4,7 @@ the view, what the Run tracing tabs show; kept over Reload run and live
 updates."""
 
 from ..panels.layers import ColorButton
-from solpspy.qt import QtWidgets, Qt
+from ..qt import QtWidgets, Qt
 
 SKIP = {"search", "play", "slider", "tree", "info", "current", "partial",
         "base", "plasma_species", "vector_species", "wall_species",

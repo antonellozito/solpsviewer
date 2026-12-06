@@ -11,7 +11,7 @@ import numpy as np
 import matplotlib.tri as mtri
 from matplotlib.path import Path
 
-from solpspy.b2plot import labels
+from .. import labels
 from ..plot.scalar import node_values
 
 PER_M = re.compile(r"(?<![A-Za-z])m\^-(\d)")      # in plain units

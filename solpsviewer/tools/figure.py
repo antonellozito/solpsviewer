@@ -18,14 +18,14 @@ from matplotlib.figure import Figure
 from matplotlib.patches import Patch
 from matplotlib.ticker import LogFormatterSciNotation
 
-from solpspy import theme
+from .. import theme
 from ..output import printfig
 from ..panels.glyphs import CmapChooser, LineStyleChooser, MarkerChooser, \
     ShortChooser, SizeChooser, WidthChooser
 from ..panels.layers import ColorButton
 from ..panels.plotarea import ScaledCanvas
-from solpspy.scaling import Navigator, Number, squeezable
-from solpspy.qt import QtCore, QtGui, QtWidgets
+from ..scaling import Navigator, Number, squeezable
+from ..qt import QtCore, QtGui, QtWidgets
 from . import smooth
 
 PLOT_ASPECT = 0.75                  # height / width of the plot box (4:3)

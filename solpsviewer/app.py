@@ -16,9 +16,8 @@ import time
 
 from solpspy.b2plot import backend
 from solpspy.b2plot import build as b2build
-from . import data, runline, runstate, session, solps
-from solpspy import scaling, theme
-from solpspy.qt import QtCore, QtGui, QtWidgets
+from . import data, runline, runstate, scaling, session, solps, theme
+from .qt import QtCore, QtGui, QtWidgets
 from .output import state
 from .output.composer import Composer
 from .tab2d import Tab2D

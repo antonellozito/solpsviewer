@@ -8,8 +8,8 @@ tabs and plots)."""
 
 from ..panels.glyphs import LineStyleChooser, WidthChooser
 from ..panels.layers import ColorButton
-from solpspy.scaling import squeezable
-from solpspy.qt import QtCore, QtWidgets, Qt
+from ..scaling import squeezable
+from ..qt import QtCore, QtWidgets, Qt
 from .figure import FigureView, LineEnds
 
 DRAWN = ("Drawn chords", "drawn")     # then one entry per chord file

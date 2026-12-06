@@ -8,7 +8,7 @@ import numpy as np
 from matplotlib.ticker import FixedLocator, FormatStrFormatter, \
     MaxNLocator
 
-from solpspy import theme
+from .. import theme
 from . import measure
 
 SPAN = "#7f7f7f"                    # the line at the time shown

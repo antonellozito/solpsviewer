@@ -7,15 +7,13 @@ line profile, Save plot and Export."""
 
 import numpy as np
 
-from solpspy.b2plot import labels
-from solpspy.qt import QtWidgets, Signal
-from .. import catalog
-from solpspy import theme
+from .. import labels
+from ..qt import QtWidgets, Signal
+from .. import catalog, theme
 from ..model import split_unit
 from ..plot.overlays import wall_segments, wall_values
-from solpspy.scaling import squeezable
-from . import measure, smooth
-from . import splits
+from ..scaling import squeezable
+from . import measure, smooth, splits
 from .figure import STACK_ALPHA, FigureView
 from .sections import _button, _text
 

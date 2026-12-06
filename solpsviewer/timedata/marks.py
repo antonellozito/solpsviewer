@@ -9,7 +9,7 @@ says, as in the Chords section of the plots)."""
 import numpy as np
 from matplotlib.collections import LineCollection, PolyCollection
 
-from solpspy import theme
+from .. import theme
 from ..balances.style import glow
 from ..tools.chordplots import draw_chord
 

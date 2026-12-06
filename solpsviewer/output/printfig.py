@@ -13,8 +13,8 @@ import numpy as np
 from matplotlib import colors as mcolors
 from matplotlib.figure import Figure
 
-from solpspy.scaling import Scaled
-from solpspy.qt import QtCore, QtGui, QtWidgets
+from ..scaling import Scaled
+from ..qt import QtCore, QtGui, QtWidgets
 
 FORMATS = ("png", "jpg", "eps", "pdf", "svg")
 VECTOR = ("eps", "pdf", "svg")

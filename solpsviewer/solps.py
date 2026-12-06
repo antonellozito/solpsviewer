@@ -1,6 +1,6 @@
 """The SOLPS-ITER installation solpsviewer runs in ($SOLPSTOP): its Python
-tools (lib/python) loaded as the package solpspy, the Python modules
-solpsviewer needs, and the b2plot commands made for it, which the b2pl.exe
+tools (lib/python) loaded as the package solpspy for the b2plot data
+channel, the Python modules solpsviewer needs, and the b2plot commands made for it, which the b2pl.exe
 of the B2.5 build must have (checked on the catalogue b2pl.exe sends when a
 run opens, at no cost at the start).
 
@@ -11,13 +11,12 @@ interpreter still prints the messages.
 import os
 import sys
 
-# The modules of $SOLPSTOP/lib/python that solpsviewer imports: a SOLPS-ITER
-# installation without one of them is too old for it
-SOLPSPY = ("qt.py", "theme.py", "scaling.py", "requirements.py",
-           os.path.join("b2plot", "backend.py"),
+# The modules of $SOLPSTOP/lib/python that solpsviewer imports (the b2plot
+# data channel): a SOLPS-ITER installation without one of them is too old
+# for it
+SOLPSPY = ("requirements.py", os.path.join("b2plot", "backend.py"),
            os.path.join("b2plot", "protocol.py"),
-           os.path.join("b2plot", "labels.py"),
-           os.path.join("run_plots", "geometry.py"))
+           os.path.join("b2plot", "build.py"))
 
 # The b2plot commands and labels made for solpsviewer: a b2pl.exe without
 # one of them was built from an older B2.5. A command solpsviewer starts to
@@ -28,7 +27,7 @@ NEEDED = ("guigeom", "guifield", "guiefld", "guivect", "guievect", "guiclv",
           "wradreg", "wrad3d", "wthget", "wthset", "csaw")
 
 # The Python modules solpsviewer needs on top of those of the SOLPS-ITER
-# Python tools (requirements.REQUIRED of lib/python), one "name>=minimum"
+# Python tools (environment.REQUIRED), one "name>=minimum"
 # per line (install_solpsviewer installs them with pip)
 MODULES = os.path.join(os.path.dirname(os.path.dirname(
     os.path.realpath(__file__))), "requirements.txt")
@@ -79,9 +78,9 @@ def load():
 def modules():
     """(pip name, minimum version) of every module solpsviewer needs: those
     of the SOLPS-ITER Python tools, then MODULES."""
-    from solpspy import requirements
-    out = [(requirements.DISTRIBUTIONS.get(n, (n,))[0].replace("_", "-"), v)
-           for n, v in requirements.REQUIRED]
+    from . import environment
+    out = [(environment.DISTRIBUTIONS.get(n, (n,))[0].replace("_", "-"), v)
+           for n, v in environment.REQUIRED]
     with open(MODULES) as f:
         for line in f:
             line = line.split("#")[0].strip()
@@ -94,19 +93,19 @@ def modules():
 def missing_modules():
     """pip specifications ("name>=minimum") of the modules of modules() that
     this interpreter lacks or has too old."""
-    from solpspy import requirements
+    from . import environment
     import importlib.util
     out = []
     for name, minimum in modules():
         module = "PySide6" if name.startswith("PySide6") else {
             "QtPy": "qtpy"}.get(name, name)
         try:
-            version = requirements.module_version(module)
+            version = environment.module_version(module)
             found = importlib.util.find_spec(module) is not None
         except Exception:
             found = False
-        if not found or (minimum and requirements._tuple(version)
-                         < requirements._tuple(minimum)):
+        if not found or (minimum and environment._tuple(version)
+                         < environment._tuple(minimum)):
             out.append(name + (">=" + minimum if minimum else ""))
     return out
 

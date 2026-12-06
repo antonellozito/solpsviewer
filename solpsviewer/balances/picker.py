@@ -9,8 +9,8 @@ the Balances tab (section.py); the Neutrals balance next to them
 import numpy as np
 from matplotlib.collections import LineCollection, PolyCollection
 
-from solpspy import theme
-from solpspy.qt import QtWidgets, Qt
+from .. import theme
+from ..qt import QtWidgets, Qt
 from . import calc, ncfile, plots, strata, style, terms, topology
 from .kinds import KINDS
 from .picking import NEAR, PICKINGS, REACH, WIDTH

@@ -14,7 +14,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import FancyArrowPatch
 from matplotlib.path import Path
 
-from solpspy import theme
+from .. import theme
 from ..tools import fieldlines
 from .styles import ZORDER
 

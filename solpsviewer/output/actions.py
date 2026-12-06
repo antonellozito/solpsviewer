@@ -6,10 +6,10 @@ import re
 from dataclasses import replace
 
 from . import fieldfile, page, printfig
-from solpspy import scaling, theme
+from .. import scaling, theme
 from .export import FigureDialog
 from ..plot.snapshot import Snapshot
-from solpspy.qt import QtWidgets
+from ..qt import QtWidgets
 
 
 class TabOutput:

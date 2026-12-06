@@ -14,8 +14,8 @@ import math
 
 import numpy as np
 
-from solpspy.b2plot import labels
-from solpspy.qt import QtWidgets, Qt
+from .. import labels
+from ..qt import QtWidgets, Qt
 from ..model import split_unit
 from ..plot import magnetic
 from . import fieldlines as fl, measure

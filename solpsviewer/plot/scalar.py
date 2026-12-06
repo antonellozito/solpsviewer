@@ -5,11 +5,14 @@ import numpy as np
 import matplotlib.tri as mtri
 from matplotlib.collections import LineCollection, PolyCollection
 
-from solpspy.b2plot.render import HATCHES
-from solpspy import theme
+from .. import theme
 from ..catalog import GUARD
 from .styles import cmap_for, levels_for, norm_for
 
+# line patterns of the colour indices in black and white (as the b2plot
+# Softfill patterns)
+HATCHES = ["-", "|", "/", "\\", "+", "x", "--", "||", "//", "\\\\",
+           "++", "xx"]
 CELL_TEXTS = 400                # most cells with their values written
 GUARD_ZORDER = 3.4              # boundary faces of the guard cells
 

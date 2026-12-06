@@ -6,7 +6,7 @@ range, a rolling window, consecutive blocks of frames or the frames one
 window apart (phase), the standard deviation over a range, each minus a
 reference."""
 
-from solpspy.qt import QtCore, QtWidgets, Qt, Signal
+from ..qt import QtCore, QtWidgets, Qt, Signal
 
 MODES = [("One frame", "frame"), ("Mean over frames", "range"),
          ("Standard deviation over frames", "std"),

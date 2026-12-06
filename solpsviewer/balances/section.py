@@ -6,8 +6,8 @@ with its explanation over the plot and the comparison of the residuals
 under it. A click on a line opens its decomposition right of the column,
 level with its plot (extension.py)."""
 
-from solpspy.qt import QtCore, QtWidgets, Qt
-from solpspy.scaling import squeezable
+from ..qt import QtCore, QtWidgets, Qt
+from ..scaling import squeezable
 from . import calc, plots, terms
 from .extension import Extension
 from .kinds import KINDS

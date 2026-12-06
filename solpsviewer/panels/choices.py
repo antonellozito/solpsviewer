@@ -4,7 +4,7 @@ menu each, those depending on the choice above filled again when it
 changes (the choice kept where it is offered), the plot following each
 choice."""
 
-from solpspy.qt import QtWidgets, Signal
+from ..qt import QtWidgets, Signal
 from .layers import left_form
 
 

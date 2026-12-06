@@ -14,8 +14,8 @@ import numpy as np
 import matplotlib.tri as mtri
 from matplotlib.ticker import MaxNLocator
 
-from solpspy.b2plot import labels
-from solpspy.qt import QtCore
+from .. import labels
+from ..qt import QtCore
 from .. import catalog
 from ..model import split_unit
 from ..presets import ENTRY, ENTRY_PREFIX

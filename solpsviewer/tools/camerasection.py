@@ -14,15 +14,15 @@ import numpy as np
 from matplotlib.figure import Figure
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 
-from solpspy import theme
+from .. import theme
 from ..panels.layers import ColorButton, left_form
 from ..panels.plotarea import ScaledCanvas
 from ..panels.plotopts import ColourBox
 from ..plot.styles import LabelStyle, PlotStyle, cmap3d, norm_for
 from ..plot.texts import TextMixin
-from solpspy.scaling import Scaled, squeezable
-from solpspy.b2plot import labels
-from solpspy.qt import QtCore, QtGui, QtWidgets, Qt
+from ..scaling import Scaled, squeezable
+from .. import labels
+from ..qt import QtCore, QtGui, QtWidgets, Qt
 from . import camerareal, measure
 from .camera import Camera
 from .sections import _button, _text

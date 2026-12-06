@@ -10,8 +10,8 @@ species."""
 
 import re
 
-from solpspy.b2plot import labels
-from solpspy.qt import QtCore, QtWidgets, Signal
+from .. import labels
+from ..qt import QtCore, QtWidgets, Signal
 
 SUM = "Sum"                         # of all the species
 ALL = "All"                         # all the species, a curve each

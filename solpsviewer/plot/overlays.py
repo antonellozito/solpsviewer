@@ -11,8 +11,7 @@ from matplotlib.collections import LineCollection, PathCollection, \
 from matplotlib.markers import MarkerStyle
 from matplotlib.transforms import IdentityTransform, offset_copy
 
-from solpspy import theme
-from .. import devices
+from .. import devices, theme
 from . import magnetic, shapes
 from ..tools import flow, smooth
 from .scalar import node_values

@@ -9,9 +9,8 @@ from dataclasses import dataclass, field, replace
 import matplotlib.tri as mtri
 import numpy as np
 
-from solpspy.qt import QtCore, Signal
-from solpspy import theme
-from .. import devices
+from ..qt import QtCore, Signal
+from .. import devices, theme
 from . import SHELL_RHO
 from ..catalog import Quantity
 from ..model import split_unit
@@ -22,7 +21,7 @@ from ..plot.scalar import node_values
 from ..plot.styles import PlotStyle, cmap3d, norm_for
 from ..tools import births, fieldlines, revolve, vector3d as v3
 from ..tools.tracers import Field
-from solpspy.b2plot import labels
+from .. import labels
 
 
 @dataclass

@@ -11,14 +11,13 @@ from dataclasses import replace
 import numpy as np
 from matplotlib.figure import Figure
 
-from . import catalog, devices, emission, presets, runstate
-from solpspy import scaling, theme
+from . import catalog, devices, emission, presets, runstate, scaling, theme
 from .expression import ExpressionError
 from .plot.canvas import Plot2D
 from .plot.styles import LAYERS
 from .plot.vector import split_colour
 from .model import split_unit
-from solpspy.qt import NavigationToolbar2QT, QtCore, QtWidgets, Qt, Signal
+from .qt import NavigationToolbar2QT, QtCore, QtWidgets, Qt, Signal
 from .panels.layers import (CELL_MASKS, MASKS, LayersPanel, MasksPanel,
                             from_dict)
 from .panels.plotarea import (READOUT, Columns, PlotCommands, Readout,

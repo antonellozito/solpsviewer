@@ -17,7 +17,7 @@ import os
 import re
 from dataclasses import dataclass
 
-from solpspy.b2plot.labels import species_text
+from .labels import species_text
 from .emission import ALL, COEFFICIENT, DENSITY, HYDROGEN, REACTIONS
 
 PRESETS = [

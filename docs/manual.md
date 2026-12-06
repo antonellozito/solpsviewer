@@ -7,8 +7,9 @@ computed by the Fortran b2plot of the run's SOLPS-ITER installation
 (b2pl.exe); solpsviewer draws them.
 
 solpsviewer is not a Python package of its own. It runs only inside a
-SOLPS-ITER installation, on the SOLPS-ITER Python, and imports the Python
-tools of that installation (`$SOLPSTOP/lib/python`).
+SOLPS-ITER installation, on the SOLPS-ITER Python, and imports the b2plot
+data channel of the Python tools of that installation
+(`$SOLPSTOP/lib/python`).
 
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -21,8 +22,8 @@ tools of that installation (`$SOLPSTOP/lib/python`).
 ## Requirements
 
 - A SOLPS-ITER installation whose Python tools (`$SOLPSTOP/lib/python`)
-  have the shared look of the windows (`theme.py`, `scaling.py`) and the
-  data channel of b2plot (`b2plot/backend.py`, `b2plot/protocol.py`).
+  have the data channel of b2plot (`b2plot/backend.py`,
+  `b2plot/protocol.py`, `b2plot/build.py`, `requirements.py`).
 - B2.5 built with the Python graphics of b2plot, the default. A build with
   `USE_NCAR` has no Python graphics and solpsviewer cannot use it. The
   build folder is the one b2plot uses,
@@ -155,11 +156,13 @@ graphics and b2pl.exe.
 ## How solpsviewer works
 
 - solpsviewer imports the Python tools of the SOLPS-ITER installation of
-  `$SOLPSTOP` (`lib/python`, loaded as the package `solpspy`): the Qt setup,
-  the data channel of b2plot, the labels of b2plot, the look of the windows
-  shared with DivGeo and AMDS, and the checks of the Python and of the B2.5
-  build. A clone of solpsviewer therefore works with the SOLPS-ITER
-  installation of the session it is started in.
+  `$SOLPSTOP` (`lib/python`, loaded as the package `solpspy`) for the data
+  channel of b2plot and the checks of the B2.5 build. A clone of
+  solpsviewer therefore works with the SOLPS-ITER installation of the
+  session it is started in. The Qt setup, the labels of b2plot, the look
+  of the windows (the same as that of DivGeo and AMDS) and the checks of
+  the Python are its own modules (`qt.py`, `labels.py`, `theme.py`,
+  `scaling.py`, `environment.py`).
 - Each open run has one b2pl.exe, started through `$SOLPSTOP/scripts/b2plot`
   as b2plot starts it (a running or stopped run through a scratch copy of
   its last state). solpsviewer sends it b2plot commands and receives the
@@ -336,8 +339,11 @@ The GUI talks to `b2pl.exe` with the commands of the section *Data channel to th
   reader process) and `devices.py` (the device of a run, for the AUG tab)),
   `requirements.txt` (the Python
   modules on top of those of SOLPS-ITER), `docs/manual.md` (this manual).
-- What comes from SOLPS-ITER is imported from `solpspy` (`from solpspy.qt
-  import ...`, `from solpspy import theme`); nothing of it is copied here.
+- `qt.py`, `theme.py`, `scaling.py`, `labels.py` and `environment.py` are
+  copies of modules of the SOLPS-ITER Python tools (`environment.py`: the
+  checks of `requirements.py` that solpsviewer uses); Qt is imported only
+  through `qt.py`. The b2plot data channel is imported from `solpspy`
+  (`solpspy.b2plot`).
 - A b2plot command that solpsviewer starts to use goes into `solps.NEEDED`,
   so that an older b2pl.exe is reported when a run opens.
 - A new Python module goes into `requirements.txt`; `install_solpsviewer`

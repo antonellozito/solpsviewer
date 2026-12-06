@@ -5,9 +5,9 @@ groups), Profiles (along the midplanes, the targets, the separatrix around
 the core and a flux surface) and Entry (what the entry holds and what is
 not compared)."""
 
-from solpspy.b2plot import labels
-from solpspy.qt import QtGui, QtWidgets, Qt, Signal
-from solpspy.scaling import squeezable
+from .. import labels
+from ..qt import QtGui, QtWidgets, Qt, Signal
+from ..scaling import squeezable
 from ..timedata.page import OneRow, Part
 
 TABS = (("Scalars", "The values of the summary and divertors IDSs: the "

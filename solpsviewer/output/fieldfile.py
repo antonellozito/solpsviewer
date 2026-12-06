@@ -9,7 +9,7 @@ import csv
 
 import numpy as np
 
-from solpspy.b2plot import labels
+from .. import labels
 from ..model import split_unit
 from ..panels.species import column_names
 

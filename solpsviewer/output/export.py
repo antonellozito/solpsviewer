@@ -4,8 +4,8 @@ and the values of a quantity (written by b2plot mprt, mtab or eprt)."""
 import os
 
 from . import page
-from solpspy.scaling import Scaled
-from solpspy.qt import QtWidgets
+from ..scaling import Scaled
+from ..qt import QtWidgets
 
 FIGURE_EXTS = (".pdf", ".png", ".svg", ".eps")
 MOVIE_EXTS = (".gif", ".mp4")

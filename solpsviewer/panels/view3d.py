@@ -3,8 +3,8 @@
 restore, save the image), the opacity of each group of the scene, the
 tracers of the vector quantity, the rendering."""
 
-from solpspy.qt import Qt, QtCore, QtGui, QtWidgets, Signal
-from solpspy import theme
+from ..qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from .. import theme
 from ..plot3d import GROUPS
 from ..tools import births
 from .layers import left_form, spin

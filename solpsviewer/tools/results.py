@@ -5,9 +5,9 @@ groups, and Export (CSV) of its rows."""
 import csv
 import os
 
-from solpspy.b2plot import labels
-from solpspy.scaling import Scaled
-from solpspy.qt import QtGui, QtWidgets, Qt
+from .. import labels
+from ..scaling import Scaled
+from ..qt import QtGui, QtWidgets, Qt
 
 TABLE_SIZE = (900, 640)             # first size (pixels)
 

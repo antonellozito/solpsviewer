@@ -12,9 +12,8 @@ import argparse
 import os
 import sys
 
-from solpspy import requirements
 from solpspy.b2plot import build as b2build
-from . import solps
+from . import environment, solps
 
 NAME = "solpsviewer"
 TOP = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
@@ -64,7 +63,7 @@ def parser():
 
 def _version(name):
     try:
-        return requirements.module_version(
+        return environment.module_version(
             "PySide6" if name.startswith("PySide6") else
             {"QtPy": "qtpy"}.get(name, name))
     except Exception:
@@ -127,17 +126,18 @@ def prepare(argv=None):
     """The command line and the session checked: the options, or the exit
     status when nothing more is to run (--info, -n, --missing-modules)."""
     argv = sys.argv[1:] if argv is None else list(argv)
-    requirements.NAME = NAME
+    environment.NAME = NAME
+    b2build.requirements.NAME = NAME    # the name in its messages
     if "--missing-modules" in argv:     # of this interpreter: no re-run
         args = parser().parse_args(argv)
         for spec in solps.missing_modules():
             print(spec)
         return 0
-    requirements.reexec_with_session_python()
+    environment.reexec_with_session_python()
     args = parser().parse_args(argv)
     if args.info:
         return info(args)
-    requirements.check(True)
+    environment.check(True)
     if args.debugger == "":
         args.debugger = os.environ.get("DBX", "")
         if not args.debugger:

@@ -7,7 +7,7 @@ scales with the window."""
 
 import re
 
-from solpspy.qt import FigureCanvasQTAgg, QtCore, QtGui, QtWidgets, Qt
+from ..qt import FigureCanvasQTAgg, QtCore, QtGui, QtWidgets, Qt
 
 NAV = (("Zoom", "zoom", "Drag a box to zoom in"),
        ("Unzoom", "back", "Back to the previous view"),

@@ -12,10 +12,7 @@ import json
 import numpy as np
 from matplotlib.collections import LineCollection
 
-import solpspy.qt as qt
-from solpspy import theme
-from solpspy.b2plot import labels
-from . import catalog, runstate
+from . import catalog, labels, qt, runstate, theme
 from .panels.timebox import AUG
 from .plot.overlays import wall_segments, wall_values
 from .timedata.files import B2TIME

@@ -9,12 +9,12 @@ Export, the horizontal colour bar of the line under them."""
 from matplotlib.colorbar import ColorbarBase
 from matplotlib.figure import Figure
 
-from solpspy import theme
+from .. import theme
 from ..panels.glyphs import CmapChooser, LineStyleChooser, WidthChooser
 from ..panels.layers import ColorButton, left_form
 from ..panels.plotarea import ScaledCanvas
-from solpspy.scaling import squeezable
-from solpspy.qt import QtWidgets
+from ..scaling import squeezable
+from ..qt import QtWidgets
 from .figure import FigureView
 from .sections import _button, _text
 

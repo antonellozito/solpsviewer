@@ -4,11 +4,11 @@ import re
 import time
 from dataclasses import replace
 
-from solpspy import theme
+from .. import theme
 from ..catalog import FLAGS, GUARD, INTEGER
 from ..presets import ENTRY, ENTRY_PREFIX
 from ..plot.styles import KINDS_FLAT, KINDS_VECTOR, PlotStyle
-from solpspy.qt import QtCore, QtGui, QtWidgets, Qt, Signal
+from ..qt import QtCore, QtGui, QtWidgets, Qt, Signal
 from .choices import ChoicesBox
 from .options import LabelsBox, LevelsBox, RegionsMenu
 from .overlays import OverlayOptions, OverlaySection

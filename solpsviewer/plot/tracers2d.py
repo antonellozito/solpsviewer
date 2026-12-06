@@ -14,10 +14,10 @@ from matplotlib import colors as mcolors
 from matplotlib.collections import LineCollection
 from matplotlib.colors import LogNorm, Normalize
 
-from solpspy import theme
+from .. import theme
 from ..tools import births, vector3d as v3
 from ..tools.tracers import FADE, FRAME, Field, Tracers, colour_range
-from solpspy.qt import QtCore
+from ..qt import QtCore
 
 FRAME_MS = round(1000 * FRAME)
 ZORDER = 5.1                    # over the plasma plot, under the layers

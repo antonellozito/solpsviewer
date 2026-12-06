@@ -48,7 +48,7 @@ class FastMixin:
 
     def _fast_key(self):
         """What the kept parts depend on."""
-        from solpspy import theme
+        from .. import theme
         statics = self._statics()
         return (tuple(self.fig.canvas.get_width_height(physical=True)),
                 self.fig.dpi, tuple(self.ax.viewLim.bounds),

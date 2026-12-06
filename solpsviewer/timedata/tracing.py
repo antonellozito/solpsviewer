@@ -8,8 +8,8 @@ the place clicked on the plot; the quantity chosen on the 2D plot too
 
 import numpy as np
 
-from solpspy.b2plot import labels
-from solpspy.qt import QtWidgets, Qt
+from .. import labels
+from ..qt import QtWidgets, Qt
 from ..panels.species import chosen_columns, column_names
 from ..panels.timebox import TRACING
 from ..tools import cellfiles, chordplots, inspect, measure

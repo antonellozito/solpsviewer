@@ -10,11 +10,11 @@ import matplotlib
 import numpy as np
 from matplotlib.figure import Figure
 
-from solpspy import scaling, theme
+from .. import scaling, theme
 from ..output import printfig
 from ..panels.plotarea import ScaledCanvas
 from ..tools.figure import BOTTOM, LEFT, PLOT_ASPECT, RIGHT, TOP
-from solpspy.qt import QtCore, QtGui, QtWidgets, Qt, Signal
+from ..qt import QtCore, QtGui, QtWidgets, Qt, Signal
 from . import datafile, look, plots, style
 
 LEGEND = 22.0                       # legend column of a decomposition
