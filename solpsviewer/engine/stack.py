@@ -6,8 +6,12 @@ stacks or a command that sends an answer (guifield, guivect, guiclv,
 guiface). A request is answered here only when every word of it is known
 (supported); the answers are the decoded messages b2pl.exe sends."""
 
+import heapq
+import math
+
 import numpy as np
 
+from .. import kernels
 from ..mesh import messages
 from ..mesh.metric import intvertex
 from .texts import e15_8, plot_label
@@ -146,6 +150,7 @@ class Machine:
         self.run = run
         self.ints, self.reals, self.strings, self.work = [], [], [], []
         self.levels = []                  # custom contour levels (clvs)
+        self.ework, self.elevels = [], []  # the EIRENE stack, eclvs levels
         self.out, self.console = [], []
 
     # ---------------------------------------------------------- driver
@@ -200,13 +205,16 @@ class Machine:
                     return False
             elif value not in OPS:
                 return False
+            elif getattr(OPS[value], "needs", None) and \
+                    OPS[value].needs(self.run):
+                return False
         return True
 
     # ---------------------------------------------------------- stacks
     def push(self, values, texts):
         self.work.append(Field(values, texts))
 
-    def need(self, ints=0, reals=0, strings=0, fields=0):
+    def need(self, ints=0, reals=0, strings=0, fields=0, efields=0):
         msgs = []
         if ints > len(self.ints):
             msgs.append("Insufficient data on integer stack")
@@ -216,6 +224,8 @@ class Machine:
             msgs.append("Insufficient data on string stack")
         if fields > len(self.work):
             msgs.append("Insufficient data on matrix stack")
+        if efields > len(self.ework):
+            msgs.append("Insufficient data on Eirene stack")
         if msgs:
             raise StackError("\n ".join(msgs))
 
@@ -493,44 +503,64 @@ def _clvp(m):
     ix = m.ints.pop()
     iy = m.ints.pop()
     t = m.work[-1]
-    lv = proportional_levels(m, t, ix, iy)
+    lv = None
+    if t.nz != 1:
+        m.console.append(" clvp: ns must be 1 - is %d\n" % t.nz)
+    else:
+        n = m.run.mesh.nCi
+        lv = proportional_levels(t.values[:n, 0], m.run.mesh.cvVol[:n],
+                                 ix, iy)
+        if lv is None:
+            m.console.append(" clvp: no nonzero data found\n")
     if lv is not None:
         m.levels = [float(np.float32(v)) for v in lv]
     t.label = "%s  {%4d%4d }" % (t.label.rstrip(), ix, iy)
 
 
 def selection_order(a):
-    """The order b2plot's sortda gives: a selection sort that takes the
-    first smallest remaining value and swaps it into place."""
+    """The order b2plot's sortda gives: for each place in turn the first
+    smallest remaining value is swapped into it when it is smaller than
+    the value there (nothing is smaller than NaN, NaN is never the
+    smallest); the first smallest from a heap of (value, place)."""
     a = np.asarray(a, float)
-    ind = np.arange(len(a))
-    for k in range(len(a) - 1):
-        rest = a[ind[k:]]
-        j = int(np.argmin(rest))
-        if rest[j] < a[ind[k]]:
-            ind[k], ind[k + j] = ind[k + j], ind[k]
-    return ind
+    k = kernels.load("levels")
+    if k is not None:
+        return k.selection_order(a) - 1
+    key = np.where(np.isnan(a), np.inf, a).tolist()
+    ind = list(range(len(a)))
+    heap = [(key[i], i, i) for i in range(len(a))]
+    heapq.heapify(heap)
+    for p in range(len(a) - 1):
+        while True:
+            _, pos, item = heap[0]
+            if pos >= p and ind[pos] == item:
+                break
+            heapq.heappop(heap)
+        if pos != p and not math.isnan(a[ind[p]]):
+            moved = ind[p]
+            ind[p], ind[pos] = item, moved
+            heapq.heapreplace(heap, (key[moved], pos, moved))
+    return np.array(ind)
 
 
-def proportional_levels(m, t, npplvp, npplvm):
-    """clvp: levels that split the volume integral of |value| over the
-    interior cells in equal parts (npplvm negative ones first)."""
-    mesh = m.run.mesh
-    if t.nz != 1:
-        m.console.append(" clvp: ns must be 1 - is %d\n" % t.nz)
-        return None
-    n = mesh.nCi
-    w = t.values[:n, 0].copy()          # data, overwritten by the levels
-    vol = mesh.cvVol
+def proportional_levels(values, vol, npplvp, npplvm):
+    """Levels that split the integral of |value| vol in equal parts
+    (npplvm negative ones first), as b2plot's clvp and eclvp, which keep
+    them in the front of the sorted data; None when all values are 0."""
+    k = kernels.load("levels")
+    if k is not None:
+        lv, n, status = k.proportional_levels(values, vol, npplvp, npplvm)
+        return None if status else list(lv[:n])
+    n = len(values)
+    w = np.array(values, float)          # data, overwritten by the levels
     ind = selection_order(w)
     tot = neg = vtot = 0.0
     for i in range(n):
-        tot = tot + abs(t.values[i, 0] * vol[i])
-        if t.values[i, 0] < 0.0:
-            neg = neg - t.values[i, 0] * vol[i]
+        tot = tot + abs(values[i] * vol[i])
+        if values[i] < 0.0:
+            neg = math.fma(-values[i], vol[i], neg)
         vtot = vtot + vol[i]
     if tot <= 0.0:
-        m.console.append(" clvp: no nonzero data found\n")
         return None
     npoplv = abs(npplvp)
     tt = v = 0.0
@@ -683,4 +713,4 @@ def _guiface(m):
         values=clip4(np.transpose(f, (2, 1, 0)).ravel())))
 
 
-from . import constants, functions  # noqa: E402,F401 (register words)
+from . import constants, eirene, functions, movieframes  # noqa: E402,F401

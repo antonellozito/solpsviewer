@@ -5,8 +5,11 @@ parallel electron velocity and the cell-centred fluxes and velocities.
 Each is a function of the run, registered by name and computed on first
 use, in double precision and in B2.5's order of operations."""
 
+import math
+
 import numpy as np
 
+from .. import kernels
 from ..mesh.metric import div, intcell, intface
 from .arith import fma
 
@@ -485,16 +488,18 @@ for _n, _a in (("cvsa_cl", "cvsa_cl"), ("fllim0fna", "fllim0fna"),
 
 
 # ------------------------------------------- safety factor and shear
-@quantity("tubes")
-def _tubes(r):
-    """Per flux tube on closed surfaces: the safety factor, the mean
-    distance rave from the centre (r0, z0) of the first closed tube, and
-    the shear dq/drave from the neighbouring tubes (b2plot's start)."""
-    import math
-    me = r.mesh
-    nft = me.nFt
+def _safety(me):
+    """(r0, z0, q, rave): the centre (the hx-weighted mean position of
+    the first closed tube), the safety factor of each closed tube and
+    its hx-weighted mean distance from the centre."""
+    k = kernels.load("tubes")
     closed = me.cvOnClosedSurface
     x, y, hx, bb = me.cvX, me.cvY, me.cvHx, me.cvBb
+    if k is not None:
+        return k.safety(nci=me.nCi, ftcvp=me.ftCvP, ftcv=me.ftCv,
+                        closed=np.asarray(closed).astype(np.int32), x=x, y=y,
+                        hx=hx, b0=bb[:, 0], b3=bb[:, 3])
+    nft = me.nFt
 
     def tube(t):
         a, n = me.ftCvP[t]
@@ -529,6 +534,19 @@ def _tubes(r):
                           hx[c], ra)
         q[t] = s / 2.0 / math.pi
         rave[t] = ra / t2
+    return r0, z0, q, rave
+
+
+@quantity("tubes")
+def _tubes(r):
+    """Per flux tube on closed surfaces: the safety factor, the mean
+    distance rave from the centre (r0, z0) of the first closed tube, and
+    the shear dq/drave from the neighbouring tubes (b2plot's start)."""
+    me = r.mesh
+    nft = me.nFt
+    closed = me.cvOnClosedSurface
+    first = me.ftCv[me.ftCvP[:, 0] - 1] - 1
+    r0, z0, q, rave = _safety(me)
     shear = np.zeros(nft)
     ft = me.cvFt
     for t in range(nft):

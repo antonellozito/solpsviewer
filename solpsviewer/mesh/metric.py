@@ -4,11 +4,15 @@ its geometry set-up): interpolation weights to faces and vertices, cell
 and face widths in the third direction, the poloidal cell width, unit
 vectors along B on faces, 1/B^2, the diamagnetic B factor, connection
 lengths and the sign of the poloidal field. Computed once per mesh, on
-first use, in double precision and in B2.5's order of summation."""
+first use, in double precision and in B2.5's order of summation. The
+loops run in the mesh kernels when they are built (solpsviewer.kernels),
+with the same results."""
 
 import math
 
 import numpy as np
+
+from .. import kernels
 
 _fma = np.frompyfunc(math.fma, 3, 1)
 
@@ -42,8 +46,12 @@ def intface(m, centre, weights=None):
     """Cell values to faces, weighted by the far cell's share of the
     weights (nFc, 2), fcVol without them."""
     c = np.asarray(centre, float)
-    a, b = m.fcCv[:, 0] - 1, m.fcCv[:, 1] - 1
     w = metric(m).fcVol if weights is None else weights
+    k = kernels.load("mesh")
+    if k is not None:
+        out = k.intface(m.fcCv, w, c.reshape(len(c), -1))
+        return out[:, 0] if c.ndim == 1 else out
+    a, b = m.fcCv[:, 0] - 1, m.fcCv[:, 1] - 1
     if c.ndim == 1:
         return fma(w[:, 0], c[b], w[:, 1] * c[a]) / (w[:, 0] + w[:, 1])
     return fma(w[:, :1], c[b], w[:, 1:] * c[a]) / (w[:, :1] + w[:, 1:])
@@ -54,11 +62,15 @@ def intvertex(m, centre, vxvol=None):
     1/vxVol of each (vertex, cell) pair."""
     g = metric(m)
     vxvol = g.vxVol if vxvol is None else vxvol
+    c = np.asarray(centre, float)
+    k = kernels.load("mesh")
+    if k is not None:
+        out = k.intvertex(m.vxCvP, m.vxCv, vxvol, c.reshape(len(c), -1))
+        return out[:, 0] if c.ndim == 1 else out
     owner, pos = g.vx_lists
     cells = m.vxCv[pos] - 1
     inv = 1.0 / vxvol[pos]
     vsum = summed(owner, inv, m.nVx)
-    c = np.asarray(centre, float)
     if c.ndim == 1:
         return summed(owner, c[cells] / vxvol[pos], m.nVx) / (vsum + 1e-30)
     out = np.empty((m.nVx, c.shape[1]))
@@ -72,6 +84,9 @@ def intcell(m, weights, face):
     """Face values to cells, weighted by a per-(cell, face) weight list
     (intcellP for the poloidal, intcellR for the radial direction); the
     weighted values added in list order, each product fused."""
+    k = kernels.load("mesh")
+    if k is not None:
+        return k.intcell(m.cvFcP, m.cvFc, weights, face)
     g = metric(m)
     owner, pos = g.cv_lists
     w = np.asarray(weights, float)[pos]
@@ -91,6 +106,11 @@ def gradient(m, centre, direction):
     face's cell widths over its length and fcQbet of the other
     direction."""
     c = np.asarray(centre, float)
+    k = kernels.load("mesh")
+    if k is not None:
+        return k.face_difference(direction, m.fcCv, m.fcVx, m.fcQalf,
+                                 m.fcQbet, m.fcHc, m.fcHt, m.vxCvP, m.vxCv,
+                                 metric(m).vxVol, c)
     v = intvertex(m, c)
     a, b = m.fcCv[:, 0] - 1, m.fcCv[:, 1] - 1
     va, vb = m.fcVx[:, 0] - 1, m.fcVx[:, 1] - 1
@@ -102,6 +122,9 @@ def gradient(m, centre, direction):
 def div(m, flux):
     """Divergence of a face flux (nFc, 2): both components out of cell 1
     and into cell 2, added face by face in B2.5's order."""
+    k = kernels.load("mesh")
+    if k is not None:
+        return k.div(m.fcCv, m.cvFcP, m.cvFc, flux[:, :, None])[:, 0]
     a, b = m.fcCv[:, 0] - 1, m.fcCv[:, 1] - 1
     f0, f1 = flux[:, 0], flux[:, 1]
     cells = np.stack([a, a, b, b], axis=1).ravel()
@@ -135,19 +158,31 @@ class Metric:
             self.fcVol = np.full((m.nFc, 2), 0.5)
         else:
             raise ValueError("wrong value of b2mndr_fcVol_style")
-        owner, pos = lists(m.cvVxP)
-        psi = m.vxFpsi[m.cvVx[pos] - 1]
-        first = np.cumsum(m.cvVxP[:, 1]) - m.cvVxP[:, 1]
-        hi = np.maximum.reduceat(psi, first)
-        lo = np.minimum.reduceat(psi, first)
-        self.cvFpsi = 0.5 * (hi + lo)
-        self.dpsi = np.abs(hi - lo)
+        k = kernels.load("mesh")
+        if k is not None:
+            self.cvFpsi, self.dpsi = k.cell_psi(m.cvVxP, m.cvVx, m.vxFpsi)
+        else:
+            owner, pos = lists(m.cvVxP)
+            psi = m.vxFpsi[m.cvVx[pos] - 1]
+            first = np.cumsum(m.cvVxP[:, 1]) - m.cvVxP[:, 1]
+            hi = np.maximum.reduceat(psi, first)
+            lo = np.minimum.reduceat(psi, first)
+            self.cvFpsi = 0.5 * (hi + lo)
+            self.dpsi = np.abs(hi - lo)
         self.fcFpsi = 0.5 * (m.vxFpsi[m.fcVx[:, 0] - 1] +
                              m.vxFpsi[m.fcVx[:, 1] - 1])
         self.vxVol = self._vertex_weights(m, p.get_int("b2mndr_vxVol_style",
                                                        2))
 
     def _vertex_weights(self, m, style):
+        if style not in range(12):
+            raise ValueError("wrong value of b2mndr_vxVol_style")
+        k = kernels.load("mesh")
+        if k is not None:
+            return k.vertex_weights(style, m.nCi, int(m.vxCvP[:, 1].sum()),
+                                    m.vxCvP, m.vxCv, m.cvVxP,
+                                    m.cvVol, m.cvX, m.cvY, m.vxX, m.vxY,
+                                    self.cvFpsi, m.vxFpsi, self.dpsi)
         owner, pos = self.vx_lists
         cell = m.vxCv[pos] - 1
         inner = cell < m.nCi
@@ -201,8 +236,6 @@ class Metric:
             odd = (nvc == 3) | (nvc > 4)
             near = summed(owner, odd.astype(float), m.nVx)[owner] > 0
             w = np.where(near, dist, np.where(inner, 0.25, 0.25e-3))
-        else:
-            raise ValueError("wrong value of b2mndr_vxVol_style")
         return np.asarray(w, float)
 
     # ------------------------------------------------ field directions
@@ -210,6 +243,12 @@ class Metric:
         cvBb, vxBb, fcBb = m.cvBb, m.vxBb, m.fcBb
         self.cvOnedBsq = 1.0 / cvBb[:, 3] ** 2
         self.vxOnedBsq = 1.0 / (vxBb[:, 3] ** 2 + 1.0e-30)
+        k = kernels.load("mesh")
+        if k is not None:
+            self.fcEb, self.cvHy = k.field_directions(
+                m.nCi, m.fcVx, m.vxX, m.vxY, m.fcQalf, m.fcQbet, fcBb,
+                m.fcHt, m.cvFcP, m.cvFc)
+            return
         v1, v2 = m.fcVx[:, 0] - 1, m.fcVx[:, 1] - 1
         dux = m.vxY[v2] - m.vxY[v1]
         duy = -(m.vxX[v2] - m.vxX[v1])
@@ -275,6 +314,17 @@ class Metric:
 
     # ------------------------------------------------ connection lengths
     def _connection(self, m, p):
+        conn = np.array(m.cvConn, float)
+        recompute = p.get_int("b2mndr_conn_style", 0) != 0 or \
+            conn.max() == 0.0
+        k = kernels.load("mesh")
+        if k is not None:
+            self.ftConn, self.ftEps, self.ftBbav2, own = k.connection(
+                m.ftCvP, m.ftCv, m.ftFcP, m.ftFc, m.fcCv, m.fcHc, m.fcHt,
+                m.cvFcP, m.cvFc, m.cvBb, m.cvVol, m.cvSz,
+                np.asarray(m.cvOnClosedSurface, np.int32))
+            self.cvConn = own if recompute else conn
+            return
         nFt = m.nFt
         tube_cells = lists(m.ftCvP)
         tube_faces = lists(m.ftFcP)
@@ -309,8 +359,7 @@ class Metric:
                               0.0)
         self.ftBbav2 = np.where(closed, tt2 / np.where(closed, tt3, 1.0),
                                 0.0)
-        conn = np.array(m.cvConn, float)
-        if p.get_int("b2mndr_conn_style", 0) != 0 or conn.max() == 0.0:
+        if recompute:
             conn = np.zeros(m.nCv)
             for k in range(nFt):
                 s, n = m.ftCvP[k, 0] - 1, m.ftCvP[k, 1]
@@ -332,6 +381,13 @@ class Metric:
     def _sign(self, m):
         """signmf: the sign of the poloidal field from the first closed
         tube (its cvHx-weighted centre), else that of cvEb(1, 0)."""
+        k = kernels.load("mesh")
+        if k is not None:
+            self.signmf, self.r0, self.z0 = k.poloidal_sign(
+                m.nCi, m.ftCvP, m.ftCv,
+                np.asarray(m.cvOnClosedSurface, np.int32), m.cvX, m.cvY,
+                m.cvHx, m.cvEb)
+            return
         r0 = z0 = t0 = 0.0
         tubes = [m.ftCv[s - 1:s - 1 + n] - 1 for s, n in m.ftCvP if n > 0]
         closed = [t for t in tubes if m.cvOnClosedSurface[t[0]]]

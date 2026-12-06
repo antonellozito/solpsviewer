@@ -7,7 +7,7 @@ import math
 
 import numpy as np
 
-from ..mesh.metric import intface
+from ..mesh.metric import intface, lists, summed
 from .arith import fma
 from .matrix import formula
 from .run import EPS0, EV, ME, MP, PI, QE
@@ -47,14 +47,10 @@ def _per_tube(r, tau, speed):
     me = r.mesh
     ones = np.ones((me.nFc, 2))
     tf, vf = intface(me, tau, ones), intface(me, speed, ones)
-    num = np.zeros(me.nFt)
-    for t in range(me.nFt):
-        a, n = me.ftFcP[t]
-        s = 0.0
-        for f in me.ftFc[a - 1:a - 1 + n] - 1:
-            s = s + 1 / (tf[f] * vf[f]) * (me.fcHc[f, 0] + me.fcHc[f, 1]) * \
-                me.fcBb[f, 3] / me.fcBb[f, 0]
-        num[t] = s
+    owner, pos = lists(me.ftFcP)
+    f = me.ftFc[pos] - 1
+    num = summed(owner, 1 / (tf[f] * vf[f]) * (me.fcHc[f, 0] + me.fcHc[f, 1]) *
+                 me.fcBb[f, 3] / me.fcBb[f, 0], me.nFt)
     ft = me.cvFt
     return np.where(ft != 0, num[np.maximum(ft, 1) - 1], 0.0)
 

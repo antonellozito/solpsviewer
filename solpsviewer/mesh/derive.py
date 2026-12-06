@@ -5,10 +5,13 @@ closed flux surfaces, the target face lists in their order along the
 plate with the face of the strike point, and the boundary condition of
 each face with the orientation of the target faces. Index arrays hold
 the 1-based numbers of B2.5 (0 = none): the cells of face iFc are
-mesh.fcCv[iFc - 1]."""
+mesh.fcCv[iFc - 1]. The loops over the grid elements run in the mesh
+kernels when they are built (solpsviewer.kernels), with the same
+results."""
 
 import numpy as np
 
+from .. import kernels
 from ..files import geometry
 from ..files.inputs import B2mn, boundary_ranges
 
@@ -85,6 +88,12 @@ class Mesh:
 
     # ---- flux surfaces of faces and vertices
     def _flux_surfaces(self):
+        k = kernels.load("mesh")
+        if k is not None and len(self.fsFc):
+            fcfs, vxfs = k.flux_surfaces(self.nVx, self.fsFcP, self.fsFc,
+                                         self.fcVx)
+            self.fcFs, self.vxFs = fcfs.astype(int), vxfs.astype(int)
+            return
         self.fcFs = np.zeros(self.nFc, int)
         self.vxFs = np.zeros(self.nVx, int)
         for iFs, (start, count) in enumerate(self.fsFcP, 1):
@@ -183,6 +192,12 @@ class Mesh:
         faces = list(faces)
         if not faces:
             return np.zeros(0, int)
+        k = kernels.load("mesh")
+        if k is not None:
+            chain, ok = k.face_chain(faces, self.fcVx)
+            if not ok:
+                raise MeshError("broken face chain along a target")
+            return chain.astype(int)
         left_vx, right_vx = self.fcVx[faces[0] - 1]
         chain, unused = [faces[0]], faces[1:]
         while unused:
@@ -214,13 +229,23 @@ class Mesh:
         self.strDiv = None
         self.tgVx = np.zeros(0, int)
         xpts, active = [], 0
-        for iVx in range(1, self.nVx + 1):
-            fcs = self._faces_of_vertex(iVx)
-            if len(fcs) >= 4 and np.count_nonzero(self.fcFs[fcs - 1]) == 4:
-                xpts.append(iVx)
-                if active == 0 and np.any(
-                        self.cvReg[self._cells_of_vertex(iVx) - 1] == 1):
-                    active = len(xpts)
+        k = kernels.load("mesh")
+        if k is not None:
+            isx, core = k.xpoint_candidates(self.vxFcP, self.vxFc,
+                                            self.vxCvP, self.vxCv,
+                                            self.fcFs, self.cvReg)
+            xpts = [int(v) for v in np.flatnonzero(isx) + 1]
+            hits = np.flatnonzero(core[isx != 0])
+            active = int(hits[0]) + 1 if hits.size else 0
+        else:
+            for iVx in range(1, self.nVx + 1):
+                fcs = self._faces_of_vertex(iVx)
+                if len(fcs) >= 4 and \
+                        np.count_nonzero(self.fcFs[fcs - 1]) == 4:
+                    xpts.append(iVx)
+                    if active == 0 and np.any(
+                            self.cvReg[self._cells_of_vertex(iVx) - 1] == 1):
+                        active = len(xpts)
         self.Xpt = np.array(xpts, int)
         self.nXpt = len(xpts)
         freg = None
@@ -285,6 +310,11 @@ class Mesh:
     def _surface_ends(self, iFs):
         """Vertices of the faces of surface iFs that touch only one face
         of that surface (its ends), in face order."""
+        k = kernels.load("mesh")
+        if k is not None:
+            ends, n = k.surface_ends(iFs, self.fsFcP, self.fsFc, self.fcVx,
+                                     self.vxFcP, self.vxFc, self.fcFs)
+            return [int(v) for v in ends[:n]]
         ends = []
         for iFc in self._faces_of_surface(iFs):
             for iVx in self.fcVx[iFc - 1]:

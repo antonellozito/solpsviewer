@@ -11,6 +11,8 @@ import numpy as np
 from .run import EV
 
 NS = -1                     # as many components as species
+NS_EL = -2                  # species and electrons
+PAIRS = -3                  # pairs of species and electrons
 ONE_EV = 1.0 / EV
 SIGNMF = "signmf"           # the sign of the poloidal field (per run)
 
@@ -43,7 +45,8 @@ class Label:
         in run r for the machine m (whose integer stack a few labels
         use), or None when the label pushes nothing."""
         n = r.mesh.nCv
-        nz = r.ns if self.nz == NS else self.nz
+        nz = {NS: r.ns, NS_EL: r.ns + 1, PAIRS: (r.ns + 1) ** 2}.get(
+            self.nz, self.nz)
         texts, desc = None, self.desc
         if self.source is None:
             v = np.zeros((n, nz))
@@ -424,6 +427,7 @@ READ = [
 ]
 
 from . import cellsets, collisions, formulas  # noqa: E402,F401
+from . import neoclassical, neutralcells  # noqa: E402,F401
 
 LABELS = {}
 for _lab in READ + FORMULAS:

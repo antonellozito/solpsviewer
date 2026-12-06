@@ -26,22 +26,30 @@ def _text(var, att):
     return v if isinstance(v, str) else ""
 
 
-def placement(ifile, var, unlim, nCv, nFc, ncol_work, eirene):
-    """(loc, ncol, dname) of mvf_var: 1 cells, 2 faces, 3 EIRENE
-    triangles, 4 volume regions, 0 not usable. Dimensions as Fortran
-    sees them (the reverse of netCDF4's order). eirene: (ntrii, columns
-    of the EIRENE stack) when b2plot has the EIRENE triangles, else
-    None."""
+def shape(var, unlim):
+    """(nd, n, ncol, dname) of a variable as Fortran sees it (dimensions
+    reversed), None unless it has 2 or 3 dimensions with the frames
+    last."""
     dims = var.dimensions[::-1]
     nd = len(dims)
     if nd < 2 or nd > 3 or dims[-1] != unlim:
-        return 0, 1, ""
-    d1 = dims[0]
-    n = len(var.get_dims()[::-1][0])
-    ncol, dname = 1, ""
+        return None
+    sizes = var.shape[::-1]
     if nd == 3:
-        dname = dims[1]
-        ncol = len(var.get_dims()[::-1][1])
+        return nd, sizes[0], sizes[1], dims[1]
+    return nd, sizes[0], 1, ""
+
+
+def placement(ifile, var, unlim, nCv, nFc, ncol_work, eirene):
+    """(loc, ncol, dname) of mvf_var: 1 cells, 2 faces, 3 EIRENE
+    triangles, 4 volume regions, 0 not usable. eirene: (ntrii, columns
+    of the EIRENE stack) when b2plot has the EIRENE triangles, else
+    None."""
+    sh = shape(var, unlim)
+    if sh is None:
+        return 0, 1, ""
+    _, n, ncol, dname = sh
+    d1 = var.dimensions[-1]
     loc = 0
     if ifile == 1 and ncol <= ncol_work:
         if d1 == "ncv" and n == nCv:
@@ -54,6 +62,38 @@ def placement(ifile, var, unlim, nCv, nFc, ncol_work, eirene):
         if eirene[0] > 0 and ncol <= eirene[1]:
             loc = 3
     return loc, ncol, dname
+
+
+class MovieFiles:
+    """The movie files of a run kept open (mvf_open): per file 1-3 the
+    dataset, its frame dimension and number of frames."""
+
+    def __init__(self, folder):
+        self.ds, self.unlim, self.nt, self.console = {}, {}, {}, []
+        for ifile in (1, 2, 3):
+            rel = find_file(folder, NAMES[ifile])
+            if rel is None:
+                continue
+            try:
+                ds = _netcdf4().Dataset(os.path.join(folder, rel))
+            except OSError:
+                self.console.append(" mvf_open: cannot open %s\n"
+                                    % NAMES[ifile])
+                continue
+            ds.set_auto_maskandscale(False)
+            unlim = next((d for d, v in ds.dimensions.items()
+                          if v.isunlimited()), None)
+            self.ds[ifile], self.unlim[ifile] = ds, unlim
+            self.nt[ifile] = len(ds.dimensions[unlim]) if unlim else 0
+
+    def variable(self, ifile, name):
+        return self.ds[ifile].variables.get(name.strip())
+
+    def frame(self, var, k, n, ncol, nd):
+        """Frame k (from 1) as (n, ncol) values (nf_get_vara_double)."""
+        if nd == 3:
+            return np.asarray(var[k - 1, :ncol, :n], np.float64).T
+        return np.asarray(var[k - 1, :n], np.float64)[:, None]
 
 
 def movie_messages(folder, nCv, nFc, ncol_work, eirene, message):

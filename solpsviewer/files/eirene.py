@@ -1,6 +1,8 @@
 """EIRENE files as b2plot reads them at its start: fort.44 (ngread, found
-by find_file) and, when fort.46 is there, the triangles of fort.33 and
-fort.34 in the folder itself (ntread opens them by unit number)."""
+by find_file); when fort.46 is there, the triangles of fort.33, fort.34
+and fort.35 in the folder itself (ntread opens them by unit number) and
+the fields of fort.46; the masses of the EIRENE species from its input
+fort.1."""
 
 import os
 
@@ -28,10 +30,12 @@ def dimensions(folder, f44):
 
 
 class Triangles:
-    """Nodes (r, z in m) and corners (from 1) of the EIRENE triangles."""
+    """Nodes (r, z in m) and corners (from 1) of the EIRENE triangles, and
+    the cell (ix, from 1, 0 or less for none) and iy of each."""
 
-    def __init__(self, r, z, corners):
+    def __init__(self, r, z, corners, ixtri, iytri):
         self.r, self.z, self.corners = r, z, corners
+        self.ixtri, self.iytri = ixtri, iytri
 
 
 def _first_int(path):
@@ -71,4 +75,120 @@ def triangles(folder):
         f.readline()
         c = np.array(f.read().split()[:4 * ntrii], np.int64).reshape(
             ntrii, 4)
-    return Triangles(x / 100.0, y / 100.0, c[:, 1:4])
+    with open(p35) as f:
+        f.readline()
+        n = np.array([line.split()[10:12] for _, line in zip(range(ntrii),
+                                                             f)], np.int64)
+    return Triangles(x / 100.0, y / 100.0, c[:, 1:4], n[:, 0], n[:, 1])
+
+
+FIELDS = tuple(q + s for q in ("pden", "eden", "vxden", "vyden", "vzden")
+               for s in "ami")
+TITLE = "*eirene data field"
+
+
+class Fort46:
+    """fort.46 as ntread reads it: version, the numbers of atoms,
+    molecules and test ions with their names, the 15 fields of FIELDS
+    (densities in cm^-3, energy densities in eV.cm^-3, momentum
+    densities in g.cm^-2.s^-1; (max(n, 1), ncvtot) each, the cells and
+    void triangles) and from version 20170930 the triangle volumes (m^3)
+    and pux, puy, pvx, pvy on the ncv cells (else None)."""
+
+    def __init__(self, path, ntrii, ncv):
+        with open(path) as f:
+            lines = f.read().splitlines()
+        head = lines[0].split()
+        self.ncvtot, self.version = int(head[0]), int(head[1])
+        line = lines[1].ljust(16)
+        self.natmi, self.nmoli, self.nioni = (
+            int(line[k:k + 4].strip() or 0) for k in (0, 6, 12))
+        k = 2
+        self.names = []
+        for n in (self.natmi, self.nmoli, self.nioni):
+            self.names.append([t[:16] for t in lines[k:k + n]])
+            k += n
+        self._lines, self._at = lines, k
+        sizes = dict(a=self.natmi, m=self.nmoli, i=self.nioni)
+        self.fields = {}
+        for name in FIELDS:
+            n = max(sizes[name[-1]], 1)
+            self.fields[name] = self._block(n * self.ncvtot).reshape(
+                n, self.ncvtot)
+        self.volumes = self.pux = self.puy = self.pvx = self.pvy = None
+        if self.version >= 20170930:
+            self.volumes = self._block(ntrii) / 1.0e6
+            self.pux, self.puy, self.pvx, self.pvy = (
+                self._block(ncv) for _ in range(4))
+        del self._lines
+
+    def _block(self, count):
+        """The next count values (6e15.7), after an optional title."""
+        lines, k = self._lines, self._at
+        if k < len(lines) and TITLE in lines[k][:80]:
+            k += 1
+        nl = -(-count // 6)
+        text = " ".join(lines[k:k + nl])
+        self._at = k + nl
+        # E15.7 drops the E of three-digit exponents
+        words = [w if "E" in w or "e" in w else
+                 w[0] + w[1:].replace("+", "E+").replace("-", "E-")
+                 for w in text.split()]
+        return np.array(words[:count], float)
+
+
+def fort46(folder, tri, ncv):
+    """Fort46 of the run, or None without fort.46 or triangles."""
+    rel = find_file(folder, "fort.46")
+    if rel is None or tri is None:
+        return None
+    return Fort46(os.path.join(folder, rel), len(tri.corners), ncv)
+
+
+def species_masses(folder):
+    """The masses (amu) of the EIRENE atoms, molecules and test ions, as
+    find_param reads them from the input fort.1 (fixed format: block 4,
+    the species cards); None without fort.1 or in another format."""
+    rel = find_file(folder, "fort.1")
+    if rel is None:
+        return None
+    with open(os.path.join(folder, rel), errors="replace") as f:
+        lines = [line.rstrip("\n") for line in f]
+    if not lines or not lines[0].startswith("*"):
+        return None
+    try:
+        return _block4_masses(lines)
+    except (ValueError, IndexError):
+        return None
+
+
+def _i3(line, a):
+    """An I3 field from column a (1-based), blank as 0."""
+    return int(line[a - 1:a + 2].strip() or 0)
+
+
+def _block4_masses(lines):
+    k = 0
+    while lines[k].startswith("*"):              # block 1 header
+        k += 1
+    headers = [i for i in range(k, len(lines)) if lines[i].startswith("***")]
+    k = headers[3] + 1                           # blocks 2, 3a, 3b, 4
+    first = lines[k]
+    if "INCLUDE" in first.upper():
+        return None
+    k += 2                                       # comment, NREACI
+    while not lines[k].startswith("*"):          # reaction cards
+        k += 1
+    masses = []
+    for kind in range(3):
+        while lines[k].startswith("*"):
+            k += 1
+        n = int(lines[k].split()[0])
+        k += 1
+        found = []
+        for _ in range(n):
+            card = lines[k].ljust(47)
+            found.append(_i3(card, 12))
+            k += 1 + 2 * _i3(card, 33)
+        masses.append(found)
+    return masses

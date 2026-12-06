@@ -52,20 +52,8 @@ def _per(m, divisor, suffix, classical=False):
 
 
 def _sx(r):
-    """Twice the poloidal width of the cell (the sum of the heights of
-    its faces inside its flux tube; once for guard cells), times hz."""
-    me = r.mesh
-    a, b = me.cvFt[me.fcCv[:, 0] - 1], me.cvFt[me.fcCv[:, 1] - 1]
-    inside = (a == b) & (a != 0)
-    sx = np.zeros(me.nCv)
-    for c in range(me.nCv):
-        s = 0.0
-        st, n = me.cvFcP[c]
-        for f in me.cvFc[st - 1:st - 1 + n] - 1:
-            if inside[f]:
-                s += me.fcHt[f]
-        sx[c] = 0.5 * s if c < me.nCi else s
-    return sx * r.geo.cvHz
+    from .formulas import _sx
+    return _sx(r)
 
 
 op("psx")(lambda m: _per(m, _sx, "/(m^{2})", classical=True))
@@ -77,24 +65,28 @@ op("pvol")(lambda m: _per(m, lambda r: r.mesh.cvVol, "/(m^{3})"))
 op("pne")(lambda m: _per(m, lambda r: r.ne, "/(m^{-3}) (FRACTIONAL)"))
 
 
-def _gradient(m, direction):
-    """gradc_p (0) or gradc_r: the face gradient (cell difference by
-    fcQalf over the cell widths, vertex difference by fcQbet over the
-    face length, both over fcQgam) brought to the cells."""
-    t = _top(m)
-    me = m.run.mesh
+def cell_gradient(me, c, direction):
+    """gradc_p (0) or gradc_r (1) of the cell values c: the face gradient
+    (cell difference by fcQalf over the cell widths, vertex difference by
+    fcQbet over the face length, both over fcQgam) brought to the
+    cells."""
     a, b = me.fcCv[:, 0] - 1, me.fcCv[:, 1] - 1
     va, vb = me.fcVx[:, 0] - 1, me.fcVx[:, 1] - 1
     g = me.fcQgam[:, 0]
     weights = me.intcellP if direction == 0 else me.intcellR
+    v = intvertex(me, c)
+    face = (c[b] - c[a]) * me.fcQalf[:, direction] / \
+        (g * (me.fcHc[:, 0] + me.fcHc[:, 1])) + \
+        (v[vb] - v[va]) * me.fcQbet[:, 1 - direction] / (g * me.fcHt)
+    return intcell(me, weights, face)
+
+
+def _gradient(m, direction):
+    t = _top(m)
+    me = m.run.mesh
     out = np.empty_like(t.values)
     for k in range(t.nz):
-        c = t.values[:, k]
-        v = intvertex(me, c)
-        face = (c[b] - c[a]) * me.fcQalf[:, direction] / \
-            (g * (me.fcHc[:, 0] + me.fcHc[:, 1])) + \
-            (v[vb] - v[va]) * me.fcQbet[:, 1 - direction] / (g * me.fcHt)
-        out[:, k] = intcell(me, weights, face)
+        out[:, k] = cell_gradient(me, t.values[:, k], direction)
     t.values = out
     t.label = t.label.rstrip() + ("/(m) (d/dx)" if direction == 0 else
                                   "/(m) (d/dy)")
