@@ -14,7 +14,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from solpspy.b2plot import backend, protocol
+from solpspy.b2plot import protocol
+from . import local
 from .model import (MovieFile, MovieVar, PsiMap, TriMesh, make_face_field,
                     make_target_faces,
                     make_faces, make_field, make_geometry, make_vector,
@@ -75,7 +76,8 @@ class Run:
 
     def __init__(self, cmd, rundir, record=None, cwd=None):
         """cwd: where b2plot runs (default the run directory)."""
-        self.backend = backend.Backend(cmd, cwd or rundir, record)
+        self.backend = local.make_backend(cmd, cwd or rundir, rundir,
+                                          record)
         self.rundir = rundir
         self.state = ("finished", "")   # runstate.state of the run
         self.info = None
@@ -275,6 +277,10 @@ class Run:
                 req = self._message(event[1], event[2])
                 if req is not None:
                     done.append(req)
+            elif kind == "decoded":         # from the local engine
+                req = self._handle(event[1])
+                if req is not None:
+                    done.append(req)
             elif kind == "console":
                 self.console.append(event[1])
                 if self.pending:
@@ -289,18 +295,27 @@ class Run:
         return done
 
     def _message(self, op, payload):
+        if self._layer is not None and op == 40:
+            self._segments.append(struct.unpack_from("=4f", payload))
+            return None
+        if self._layer is None and op == 41 or op not in (
+                1, 2, 3, 4, 5, 41, 70, 71, 72, 73, 74, 75, 77, 78, 79, 80,
+                81, 82, 83):
+            return None
+        return self._handle(protocol.decode(op, payload))
+
+    def _handle(self, m):
+        """A decoded message; the request it completes, else None."""
+        op = m.op
         if self._layer is not None and op in (40, 41):
             if op == 40:
-                self._segments.append(struct.unpack_from("=4f", payload))
+                self._segments.append((m.xa, m.ya, m.xb, m.yb))
             else:
-                m = protocol.decode(op, payload)
                 pts = np.column_stack((m.x, m.y))
                 self._segments.extend(np.hstack((pts[:-1], pts[1:])))
             return None
-        if op not in (1, 2, 3, 4, 5, 70, 71, 72, 73, 74, 75, 77, 78, 79,
-                      80, 81, 82, 83):
+        if op in (40, 41):
             return None
-        m = protocol.decode(op, payload)
         if op == OP["RUNINFO"]:
             self.info = m.fields
         elif op == OP["CATALOG"]:
