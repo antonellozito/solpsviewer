@@ -2,9 +2,12 @@
 
 solpsviewer is the graphical interface of SOLPS-ITER runs: it shows the
 final state, the run movies, the time traces and the balances of a run,
-in 2D and 3D, without typing any b2plot command. Every value it shows is
-computed by the Fortran b2plot of the run's SOLPS-ITER installation
-(b2pl.exe); solpsviewer draws them.
+in 2D and 3D, without typing any b2plot command. For runs of SOLPS-ITER
+3.2 solpsviewer computes the grid, the plasma quantities, the EIRENE neutral
+fields, the frames of the run movies, the neoclassical quantities, the
+atomic data and the chord weights from the run files itself; the other
+values (wall, older runs) come from the Fortran b2plot of the run's
+SOLPS-ITER installation (b2pl.exe).
 
 solpsviewer is not a Python package of its own. It runs only inside a
 SOLPS-ITER installation, on the SOLPS-ITER Python, and imports the b2plot

@@ -4,9 +4,10 @@ The graphical interface of SOLPS-ITER runs: the final
 state, the run movies, the time traces and the balances of a run, in 2D and
 3D, chosen with lists and buttons instead of b2plot commands. For runs of
 SOLPS-ITER 3.2 solpsviewer computes the grid, the plasma quantities, the EIRENE
-neutral fields, the frames of the run movies and the neoclassical quantities
-from the run files itself; the other values (atomic data, wall, older runs)
-come from the Fortran b2plot of the SOLPS-ITER installation (b2pl.exe). The
+neutral fields, the frames of the run movies, the neoclassical quantities, the
+atomic data (ADAS, AMJUEL, line emission) and the chord weights from the run
+files itself; the other values (wall, older runs) come from the Fortran b2plot
+of the SOLPS-ITER installation (b2pl.exe). The
 heavy loops have Fortran versions with the same results (`solpsviewer/kernels`,
 built with `python -m solpsviewer.kernels.build`), used when they are built.
 It draws them with matplotlib, Qt and PyVista.

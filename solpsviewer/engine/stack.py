@@ -713,4 +713,5 @@ def _guiface(m):
         values=clip4(np.transpose(f, (2, 1, 0)).ravel())))
 
 
-from . import constants, eirene, functions, movieframes  # noqa: E402,F401
+from . import amjuel, atomic, constants, eirene, functions  # noqa: E402,F401
+from . import adf15, chords, movieframes, summers  # noqa: E402,F401

@@ -93,9 +93,6 @@ READ = [
          'B (T) (components)', 'components'),
     read('na', NS, lambda r: r.na,
          'Ion density (m^{-3})', 'species'),
-    read('nh', 1, lambda r: r.nh,
-         'Hydrogenic atom density (m^{-3})', 'blank', needs=lambda r:
-         "EIRENE atoms" if r.b2mn.get_int("b2mndr_eirene", 0) else ""),
     read('ni', 2, lambda r: r.ni,
          'Total density (m^{-3})', 'heavies'),
     read('ua', NS, lambda r: r.ua,
@@ -427,7 +424,7 @@ READ = [
 ]
 
 from . import cellsets, collisions, formulas  # noqa: E402,F401
-from . import neoclassical, neutralcells  # noqa: E402,F401
+from . import brems, neoclassical, neutralcells  # noqa: E402,F401
 
 LABELS = {}
 for _lab in READ + FORMULAS:

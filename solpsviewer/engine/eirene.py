@@ -453,7 +453,7 @@ def _esel(m):
     m.need(ints=1, efields=1)
     t, i1 = m.ework[-1], m.ints[-1]
     if not 1 <= i1 <= len(t.values):
-        m.console.append(" Faulty parameter i1 = %12d for esel!\n" % i1)
+        m.console.append(" Faulty parameter i1 = %12d  for esel!\n" % i1)
         return
     t.values = np.repeat(t.values[i1 - 1:i1], len(t.values), axis=0)
     m.ints.pop()
@@ -464,7 +464,7 @@ def _ezsel(m):
     m.need(ints=1, efields=1)
     t, k = m.ework[-1], m.ints[-1]
     if k < 0 or k >= t.nz:
-        m.console.append(" Faulty parameter is = %12d for ezsel!\n" % k)
+        m.console.append(" Faulty parameter is = %12d  for ezsel!\n" % k)
         return
     t.values = t.values[:, k:k + 1].copy()
     t.texts = [t.texts[k]]
@@ -482,7 +482,7 @@ def _ezrng(m):
         return
     for which, k in (("first", lo), ("second", hi)):
         if k < 0 or k >= t.nz:
-            m.console.append(" Faulty %s parameter is = %12d for ezrng!\n"
+            m.console.append(" Faulty %s parameter is = %12d  for ezrng!\n"
                              % (which, k))
             return
     t.values = t.values[:, lo:hi + 1].copy()

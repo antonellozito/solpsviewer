@@ -250,7 +250,7 @@ def push(m, ifile, names, k1, k2, step, std):
         return
     mv = movies(r)
     if ifile not in mv.files.ds:
-        m.console.append(" mvframe: movie file %12d not found\n" % ifile)
+        m.console.append(" mvframe: movie file %12d  not found\n" % ifile)
         return
     nt = mv.files.nt[ifile]
     if k1 < 1 or k2 < k1 or k2 > nt:

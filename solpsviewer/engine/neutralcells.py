@@ -127,6 +127,40 @@ _species_label("ionrad", "eionrad", "ion",
                False, 20180323)
 
 
+def _plain(name):
+    """A species name as b2plot matches it: lower case, without ^ { }
+    and the blanks after the first character."""
+    return "".join(c.lower() for i, c in enumerate(name)
+                   if c not in "^{}" and not (c == " " and i > 0))
+
+
+def _nh_needs(r):
+    if r.b2mn.get_int("b2mndr_eirene", 0) == 0 or \
+            find_file(r.folder, "fort.44") is None:
+        return ""
+    return _usable(r)
+
+
+@formula("nh", 1, "blank", "Hydrogenic atom density (m^{-3})",
+         needs=_nh_needs)
+def hydrogenic_atoms(r):
+    """nh of b2plot: the hydrogenic neutral fluid species and, with
+    fort.44, the EIRENE atoms named as the species with charge 0."""
+    out = np.zeros(r.mesh.nCv)
+    eirene = not _nh_needs(r) and r.b2mn.get_int("b2mndr_eirene", 0) \
+        and find_file(r.folder, "fort.44") is not None
+    names = cells(r).names["atm"] if eirene else []
+    for s in range(r.ns):
+        if not (r.neutral[s] and int(np.rint(r.zn[s])) == 1):
+            continue
+        out = out + r.na[:, s]
+        plain = _plain(r.texts.species[s])
+        for k, a in enumerate(names):
+            if plain == (a.rstrip() + "0").lower():
+                out = out + cells(r).field("dab2", "atm", True)[:, k]
+    return out
+
+
 def _emission(label, name, desc):
     def f(r):
         return cells(r).field(name, "one", True)

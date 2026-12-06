@@ -11,6 +11,21 @@ _ESCAPES = {"R": "@R@", "G": "@G@", "d": "@F0@", "g": "@F33@", "r": "@F25@",
 LABEL = 256                       # the length of a graph label
 
 
+# chemical symbols and nuclear masses of the elements (b2mod_elements)
+ELEMENTS = (
+    "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe "
+    "Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In "
+    "Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf "
+    "Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U").split()
+NUCLEAR_MASS = (
+    1, 4, 7, 9, 11, 12, 14, 16, 18, 20, 23, 24, 27, 28, 31, 32, 35, 40, 39,
+    40, 45, 48, 51, 52, 55, 56, 59, 58, 63, 64, 70, 73, 75, 80, 80, 84, 85,
+    88, 89, 90, 93, 96, 98, 100, 103, 106, 108, 112, 115, 118, 122, 128,
+    127, 132, 133, 138, 139, 140, 141, 144, 145, 152, 152, 156, 159, 162,
+    165, 167, 169, 174, 175, 180, 181, 184, 187, 192, 193, 195, 197, 200,
+    205, 208, 209, 209, 210, 222, 223, 226, 227, 232, 231, 238)
+
+
 def plot_label(text, runtime=0.0, run_label=""):
     """The graph label of a description: \\R \\G \\d \\g \\r \\n \\h \\t \\m
     switch fonts, ^{..} and _{..} raise and lower, ${name} is the time,

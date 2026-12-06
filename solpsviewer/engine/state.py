@@ -47,29 +47,44 @@ def _rates(r):
 def _rt(r):
     """b2spel then b2sqel: charge, squared charge, potential and
     ionisation energies at the plasma state; the radiation rates."""
+    return electron_rates(r, r.ne, ("za", "z2", "pt", "pi", "qa", "qr", "rd",
+                                    "br"))
+
+
+def electron_rates(r, ne, names):
+    """b2spel then b2sqel at the plasma Te and the electron densities ne
+    for the tables names: rsa, rra (ionisation, recombination, m3/s),
+    rqa, rqr, rrd, rbr (W m3), rza, rz2, rpt, rpi."""
     c = _consts()
-    fit = r.rates.fit(r.te, r.ne, ("za", "z2", "pt", "pi", "qa", "qr", "rd",
-                                   "br"))
+    fit = r.rates.fit(r.te, ne, names)
     w = np.log(r.te / c.EV)[:, None]
     out = {}
     def line(k):
         return fma(fit[k][1], w, fit[k][0])
-    out["rza"] = np.maximum(r.zamin, np.minimum(r.zamax, line("za")))
-    out["rz2"] = np.maximum(r.zamin ** 2, np.minimum(r.zamax ** 2,
-                                                     line("z2")))
-    out["rpt"] = line("pt")
-    out["rpi"] = line("pi")
+    if "za" in names:
+        out["rza"] = np.maximum(r.zamin, np.minimum(r.zamax, line("za")))
+    if "z2" in names:
+        out["rz2"] = np.maximum(r.zamin ** 2, np.minimum(r.zamax ** 2,
+                                                         line("z2")))
+    for k in ("pt", "pi"):
+        if k in names:
+            out["r" + k] = line(k)
+    for k, phm in (("sa", "b2sqel_phm0"), ("ra", "b2sqel_phm1")):
+        if k in names:
+            out["r" + k] = r.b2mn.get_real(phm, 1.0) * _expu(line(k))
     phm2 = r.b2mn.get_real("b2sqel_phm2", 1.0)
     for k in ("qa", "qr", "rd", "br"):
-        out["r" + k] = phm2 * c.EV * _expu(line(k))
+        if k in names:
+            out["r" + k] = phm2 * c.EV * _expu(line(k))
     art = r.b2mn.get_real("b2sqel_artificial_radiation", 0.0)
     if art != 0.0:
         art = abs(art)
         t = np.maximum(0.000001, r.te / (15.0 * c.EV))
         extra = art * 2.0e-31 / (t ** 1.5 + 1.0 / t ** 3)
         im = r.ismain()
-        out["rqa"][:, im] = out["rqa"][:, im] + extra
-        out["rrd"][:, im] = out["rrd"][:, im] + extra
+        for k in ("rqa", "rrd"):
+            if k in out:
+                out[k][:, im] = out[k][:, im] + extra
     return out
 
 

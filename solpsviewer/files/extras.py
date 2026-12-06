@@ -198,6 +198,13 @@ def chords(folder):
     """(sets, console): sets [(label, (n, 7) array)] of the chord files
     as read_chord_files reads them; two sets of one name raise
     ValueError (b2plot stops)."""
+    sets, console = chord_sets(folder)
+    return [(label, rows) for label, _, rows in sets], console
+
+
+def chord_sets(folder):
+    """(sets, console) as chords, with the number of points of each set:
+    sets [(label, npoints, (n, 7) array)]."""
     sets, names, console = [], {}, []
     for name in chord_files(folder):
         got, msg = _read_chord_file(os.path.join(folder, name))
@@ -214,5 +221,5 @@ def chords(folder):
             raise ValueError("two chord files with the same label (%s and "
                              "%s: %s)" % (names[group], name, group))
         names[group] = name
-        sets.append((label, rows))
+        sets.append((label, npnt, rows))
     return sets, console
