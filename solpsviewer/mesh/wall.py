@@ -97,8 +97,27 @@ def init_wall_elements(m):
                 breaks.append(j == 0 or key[k] != key[chain[j - 1]])
     order = np.array(order, int)
     s0, s1 = start[order] - 1, end[order] - 1
-    return Wall(m.vxX[s0], m.vxY[s0], m.vxX[s1], m.vxY[s1], len(order),
-                int(np.count_nonzero(breaks)), faces[order])
+    w = Wall(m.vxX[s0], m.vxY[s0], m.vxX[s1], m.vxY[s1], len(order),
+             int(np.count_nonzero(breaks)), faces[order])
+    w.guards = guards[order]
+    w.begin = np.flatnonzero(breaks) + 1        # first element of each
+    w.end = np.append(w.begin[1:] - 1, len(order))   # segment, its last
+    return w
+
+
+def guard_places(m, wall):
+    """(ix, iy) of the guard cell of each element on a classical grid:
+    the last of its places in the map (iy, then ix), -2 when it has
+    none."""
+    ixw = np.full(wall.nbnd, -2)
+    iyw = np.full(wall.nbnd, -2)
+    where = {int(g): k for k, g in enumerate(wall.guards)}
+    for iy in range(-1, m.ny + 1):
+        for ix in range(-1, m.nx + 1):
+            k = where.get(int(m.imapCv[ix + 1, iy + 1]))
+            if k is not None:
+                ixw[k], iyw[k] = ix, iy
+    return ixw, iyw
 
 
 def eirene_wall(m, wall, f44):
@@ -118,8 +137,26 @@ def eirene_wall(m, wall, f44):
     r1, z1, r2, z2 = (list(a) for a in (wall.r1, wall.z1, wall.r2,
                                          wall.z2))
     n = wall.nbnd
-    if f44.has("sarea_res") and f44.has("fnmti_b2"):
-        fnmti = f44.block("fnmti_b2").astype(int)
+    # srf: the EIRENE surface of each element (additional surfaces 1 ..
+    # nlim, standard surfaces nlim + k), res: its resolved surface, area
+    srf, res = [0] * n, [0] * n
+    area = list(m.fcS[wall.imapfc - 1])
+    sarea = f44.block("sarea_res") if f44.has("sarea_res") else None
+    fnmti = f44.block("fnmti_b2").astype(int) if f44.has("fnmti_b2") \
+        else None
+    if sarea is not None and fnmti is not None:
+        b2_fnmti = np.zeros(m.nFc + 1, int)
+        for i, f in enumerate(fnmti, 1):
+            if f > 0:
+                b2_fnmti[f] = i
+        for ib in range(n):
+            ires = b2_fnmti[wall.imapfc[ib]]
+            if ires <= 0:
+                continue
+            for i_s in range(nstsi):
+                if eird[i_s] > 0 and eird[i_s] < ires < eird[i_s + 1]:
+                    res[ib], srf[ib] = ires, nlimi + i_s + 1
+    if sarea is not None and fnmti is not None:
         for i_s in range(nstsi):
             if eird[i_s] <= 0:
                 continue
@@ -133,8 +170,13 @@ def eirene_wall(m, wall, f44):
                 z1.append(m.vxY[a])
                 r2.append(m.vxX[b])
                 z2.append(m.vxY[b])
+                res.append(i)
+                srf.append(nlimi + i_s + 1)
+                area.append(sarea[i - 1])
     n0, nshare = n, 0
     ends = f44.walls() if f44.has("wall_geometry") else np.zeros((0, 2, 2))
+    wlarea = f44.block("wlarea")
+    add = [0] * max(1, nlimi)
     tol = 1.0e-6
 
     def same(e, ra, za, rb, zb):
@@ -143,8 +185,11 @@ def eirene_wall(m, wall, f44):
 
     for ix in range(nlimi):
         (pa, qa), (pb, qb) = ends[ix]
-        if any(same(e, pa, qa, pb, qb) or same(e, pb, qb, pa, qa)
-               for e in range(n0, n)):
+        e = next((e for e in range(n0, n) if same(e, pa, qa, pb, qb) or
+                  same(e, pb, qb, pa, qa)), None)
+        if e is not None:
+            add[ix] = e + 1
+            area[e] = max(area[e], wlarea[ix])
             nshare += 1
             continue
         n += 1
@@ -152,9 +197,16 @@ def eirene_wall(m, wall, f44):
         z1.append(qa)
         r2.append(pb)
         z2.append(qb)
+        add[ix] = n
+        srf.append(ix + 1)
+        res.append(0)
+        area.append(wlarea[ix])
     wall.r1, wall.z1, wall.r2, wall.z2 = (np.array(a) for a in
                                           (r1, z1, r2, z2))
     wall.n_ewall = n
+    wall.srf, wall.res, wall.add = (np.array(a, int) for a in
+                                    (srf, res, add))
+    wall.area = np.array(area, float)
     return (" EIRENE wall:%6d elements (%6d B2.5 wall elements,%6d "
             "additional surfaces,%6d sharing an element)" % (
                 n, wall.nbnd, nlimi, nshare))

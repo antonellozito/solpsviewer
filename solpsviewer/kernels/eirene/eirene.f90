@@ -91,3 +91,25 @@ subroutine cell_average(ncv, nz, nin, ntri, first, order, values, out)
     end do
   end do
 end subroutine cell_average
+
+
+subroutine cells_to_triangles(ncv, nz, ntri, ixtri, values, out)
+  ! The value of its cell in each triangle (ixtri, from 1), 0 in the
+  ! triangles outside the cells.
+  implicit none
+  integer, intent(in) :: ncv, nz, ntri
+  integer, intent(in) :: ixtri(ntri)
+  real(8), intent(in) :: values(ncv, nz)
+  real(8), intent(out) :: out(ntri, nz)
+  integer :: i, k
+  !$omp parallel do private(k) if (ntri > 10000)
+  do i = 1, ntri
+    do k = 1, nz
+      if (ixtri(i) > 0) then
+        out(i, k) = values(ixtri(i), k)
+      else
+        out(i, k) = 0d0
+      end if
+    end do
+  end do
+end subroutine cells_to_triangles

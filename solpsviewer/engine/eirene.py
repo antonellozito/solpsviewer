@@ -567,6 +567,23 @@ def _etos(m):
     m.ework.pop()
 
 
+@eword("stoe")
+def _stoe(m):
+    """The top matrix field onto the EIRENE stack: each triangle takes
+    the value of its cell, the triangles outside the cells 0; the matrix
+    field stays."""
+    m.need(fields=1)
+    t = m.work[-1]
+    ix = neutrals(m.run).ixtri
+    k = kernels.load("eirene")
+    if k is not None:
+        v = k.cells_to_triangles(ix, t.values)
+    else:
+        v = np.zeros((len(ix), t.nz))
+        v[ix > 0] = t.values[ix[ix > 0] - 1]
+    m.ework.append(EField(v, t.texts, t.label))
+
+
 # ------------------------------------------------------------- levels
 @eword("eclvs")
 def _eclvs(m):

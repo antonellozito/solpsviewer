@@ -151,6 +151,7 @@ class Machine:
         self.ints, self.reals, self.strings, self.work = [], [], [], []
         self.levels = []                  # custom contour levels (clvs)
         self.ework, self.elevels = [], []  # the EIRENE stack, eclvs levels
+        self.wwork = []                   # the wall stack
         self.out, self.console = [], []
 
     # ---------------------------------------------------------- driver
@@ -214,7 +215,8 @@ class Machine:
     def push(self, values, texts):
         self.work.append(Field(values, texts))
 
-    def need(self, ints=0, reals=0, strings=0, fields=0, efields=0):
+    def need(self, ints=0, reals=0, strings=0, fields=0, efields=0,
+             wfields=0):
         msgs = []
         if ints > len(self.ints):
             msgs.append("Insufficient data on integer stack")
@@ -226,6 +228,8 @@ class Machine:
             msgs.append("Insufficient data on matrix stack")
         if efields > len(self.ework):
             msgs.append("Insufficient data on Eirene stack")
+        if wfields > len(self.wwork):
+            msgs.append("Insufficient data on wall stack")
         if msgs:
             raise StackError("\n ".join(msgs))
 
@@ -714,4 +718,5 @@ def _guiface(m):
 
 
 from . import amjuel, atomic, constants, eirene, functions  # noqa: E402,F401
-from . import adf15, chords, movieframes, summers  # noqa: E402,F401
+from . import adf15, chords, movieframes, summers, wall  # noqa: E402,F401
+from . import wallheatwords, wallrad  # noqa: E402,F401

@@ -118,6 +118,38 @@ def boundary_ranges(folder, filename="b2.boundary.parameters"):
     return [(lo.get(i, 0), hi.get(i, 0)) for i in range(1, nbc + 1)]
 
 
+def boundary_potentials(folder, filename="b2.boundary.parameters"):
+    """[(bcchar, bcpot, potpar(ib,1), potpar(ib,2))] of each boundary
+    condition of the namelist &boundary, None without the file."""
+    found = namelist(folder, filename, "boundary",
+                     ("nbc", "bcchar", "bcpot"))
+    if found is None:
+        return None
+    nbc = found.get("nbc", {}).get(1, 0)
+    pot = {1: {}, 2: {}}
+    from .find import path
+    with open(path(folder, filename), errors="replace") as f:
+        text = f.read()
+    m = re.search(r"&boundary\b(.*?)(^\s*/|&end)", text, re.I | re.S | re.M)
+    body = re.sub(r"!.*", "", m.group(1)) if m else ""
+    for name, first, values in _ASSIGN.findall(body):
+        if name.lower() != "potpar":
+            continue
+        k = [int(v) for v in first.split(",")] if first else [1, 1]
+        start, col = k[0], (k[1] if len(k) > 1 else 1)
+        items = []
+        for word in re.findall(r"[^\s,]+", values):
+            r = re.fullmatch(r"(\d+)\*(.+)", word)
+            n, v = (int(r.group(1)), r.group(2)) if r else (1, word)
+            items += [_value(v)] * n
+        for j, v in enumerate(items):
+            pot.setdefault(col, {})[start + j] = v
+    ch, bp = found.get("bcchar", {}), found.get("bcpot", {})
+    return [(str(ch.get(i, " ")).strip()[:1] or " ", int(bp.get(i, 0)),
+             float(pot[1].get(i, 0.0)), float(pot[2].get(i, 0.0)))
+            for i in range(1, nbc + 1)]
+
+
 # name, optional (indices), and the values up to the next assignment
 _ASSIGN = re.compile(r"(\w+)\s*(?:\(([^)]*)\))?\s*=\s*"
                      r"((?:(?!\w+\s*(?:\([^)]*\))?\s*=).)*)", re.S)

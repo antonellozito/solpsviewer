@@ -4,6 +4,8 @@ and fort.35 in the folder itself (ntread opens them by unit number) and
 the fields of fort.46; the masses of the EIRENE species from its input
 fort.1."""
 
+import json
+import math
 import os
 
 import numpy as np
@@ -192,3 +194,80 @@ def _block4_masses(lines):
             k += 1 + 2 * _i3(card, 33)
         masses.append(found)
     return masses
+
+
+class Surface:
+    """An EIRENE surface of eirene.input.json: iliin, material Z, mass A,
+    temperature T (K), transmissions (2), ends P1 P2 (cm, 4)."""
+
+    def __init__(self, iliin, z, a, t, tr, p):
+        self.iliin, self.z, self.a, self.t = iliin, z, a, t
+        self.tr, self.p = tr, p
+
+
+def _nint(x):
+    return int(math.copysign(math.floor(abs(x) + 0.5), x))
+
+
+def surfaces(folder, ev, kbolt):
+    """(standard, additional) Surfaces of the run's eirene.input.json
+    (the non-default standard surfaces; the additional ones of the file
+    INCLUDE names, else its own), None without the file. A surface takes
+    ZNML, EWALL and TRANSP of its SURFMOD (REFLECTION_MODELS) when it
+    names one; Z = ZNML mod 100, A = ZNML div 100, T = |EWALL| e/k."""
+    from .find import path
+    p = path(folder, "eirene.input.json")
+    if p is None:
+        return None
+    try:
+        with open(p) as f:
+            inp = json.load(f)
+    except (OSError, ValueError):
+        return None
+    models = {}
+    for m in inp.get("REFLECTION_MODELS", {}).get("SURFMODS", []) or []:
+        models.setdefault(str(m.get("NAME", "")).strip(), m)
+
+    def pair(v):
+        try:
+            return [float(v[0]), float(v[1])]
+        except (TypeError, ValueError, IndexError):
+            return [0.0, 0.0]
+
+    def surface(s):
+        iliin = _nint(float(s["ILIIN"])) if "ILIIN" in s else 0
+        name = str(s.get("SURFMOD", "")).strip()
+        if name:
+            m = models.get(name)
+            src = m if m is not None else {}
+            znml = float(src.get("ZNML", 0.0)) if m else 0.0
+            ewall = float(src.get("EWALL", 0.0)) if m else 0.0
+            tr = pair(src.get("TRANSP")) if m else [0.0, 0.0]
+        else:
+            znml = float(s.get("ZNML", 0.0))
+            ewall = float(s.get("EWALL", 0.0))
+            tr = pair(s.get("TRANSP"))
+        k = _nint(znml)
+        z = int(math.fmod(k, 100))
+        a = float(int(k / 100))
+        ends = pair(s.get("P1")) + pair(s.get("P2"))
+        return Surface(iliin, z, a, abs(ewall) * ev / kbolt, tr, ends)
+
+    std = [surface(s) for s in
+           inp.get("NONDEF_STD_SURFACES", {}).get("SURFACES", []) or []]
+    add = inp.get("ADDITIONAL_SURFACES")
+    adds = []
+    if add is not None:
+        inc = str(add.get("INCLUDE", "")).strip()
+        if inc:
+            q = path(folder, inc)
+            if q is not None:
+                try:
+                    with open(q) as f:
+                        adds = json.load(f).get("ADDITIONAL_SURFACES",
+                                                {}).get("SURFACES", [])
+                except (OSError, ValueError):
+                    adds = []
+        else:
+            adds = add.get("SURFACES", [])
+    return std, [surface(s) for s in adds or []]
