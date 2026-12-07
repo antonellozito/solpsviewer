@@ -240,11 +240,33 @@ def missing_qt_libraries(library_path=None):
     return missing
 
 
+def own_qt_plugins():
+    """The plugins of the Qt of PySide6 for every Qt started from here:
+    another Qt in the same Python environment (a conda Qt puts qt6.conf
+    next to python) would otherwise give its own plugins, which the Qt of
+    PySide6 cannot load. Paths set by the user are kept."""
+    import importlib.util
+    spec = importlib.util.find_spec("PySide6")
+    if spec is None or not spec.submodule_search_locations:
+        return
+    plugins = os.path.join(list(spec.submodule_search_locations)[0], "Qt",
+                           "plugins")
+    if not os.path.isdir(os.path.join(plugins, "platforms")):
+        return
+    os.environ.setdefault("QT_QPA_PLATFORM_PLUGIN_PATH",
+                          os.path.join(plugins, "platforms"))
+    paths = [p for p in os.environ.get("QT_PLUGIN_PATH", "").split(
+        os.pathsep) if p]
+    if plugins not in paths:
+        os.environ["QT_PLUGIN_PATH"] = os.pathsep.join([plugins] + paths)
+
+
 def window_problem():
     """None if Qt can open windows here, else the reason. Checked in a
     separate process: Qt stops a process that cannot use the display, or
     falls back to a platform without windows (WINDOWLESS)."""
     import subprocess
+    own_qt_plugins()
     try:
         r = subprocess.run([sys.executable, "-I", "-c", _PROBE],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,

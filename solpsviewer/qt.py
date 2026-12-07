@@ -2,7 +2,10 @@
 
 import os
 
+from .environment import own_qt_plugins
+
 os.environ["QT_API"] = "pyside6"
+own_qt_plugins()
 
 import matplotlib  # noqa: E402
 
