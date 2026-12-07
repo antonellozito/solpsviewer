@@ -25,6 +25,7 @@ module older than its sources is not used."""
 
 import os
 import platform
+import re
 import shlex
 import shutil
 import subprocess
@@ -42,6 +43,7 @@ PROBE = """program probe
   print *, ieee_fma(2d0, 3d0, 1d0)
 end program probe
 """ % INTRINSIC
+OWN = "use solpsviewer_fma, only: ieee_fma"
 FMA = """module solpsviewer_fma
   ! ieee_fma for compilers without it (Fortran 2018; gfortran before 13):
   ! fma of the C library, fused and rounded once as ieee_fma
@@ -110,11 +112,13 @@ def _sources(sources, tmp):
     out = ["fma.f90"]
     for k, src in enumerate(sources):
         text = Path(src).read_text()
-        if INTRINSIC in text:
+        if "ieee_fma" in text:
             src = str(Path(tmp, "src%d_%s" % (k, Path(src).name)))
-            Path(src).write_text(text.replace(INTRINSIC,
-                                              "use solpsviewer_fma, only: "
-                                              "ieee_fma"))
+            text = text.replace(INTRINSIC, OWN)
+            # the whole module (Fortran 2003) gives no ieee_fma there
+            text = re.sub(r"(?m)^( *)(use, intrinsic :: ieee_arithmetic)"
+                          r" *$", r"\1\2\n\1" + OWN, text)
+            Path(src).write_text(text)
         out.append(src)
     return out
 
