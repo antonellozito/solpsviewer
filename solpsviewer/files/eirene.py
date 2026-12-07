@@ -1,6 +1,8 @@
 """EIRENE files as b2plot reads them at its start: fort.44 (ngread, found
 by find_file); when fort.46 is there, the triangles of fort.33, fort.34
-and fort.35 in the folder itself (ntread opens them by unit number) and
+and fort.35 in the folder itself (ntread opens them by unit number; when
+one is missing there, or a link to nothing, as find_file finds it: a run
+copied from elsewhere keeps them in its baserun) and
 the fields of fort.46; the masses of the EIRENE species from its input
 fort.1. Those of a structured run (3.0, 3.1) come in the layout of 3.2
 (files.eirene_structured)."""
@@ -13,6 +15,7 @@ import numpy as np
 
 from ..balances.fort44 import Fort44
 from . import eirene_structured as structured
+from . import find
 from .find import find_file
 
 DEFAULTS = (6, 3, 3)            # DEF_NATM, DEF_NMOL, DEF_NION of B2.5
@@ -101,7 +104,8 @@ def _triangles(folder):
     ntread reads them), None without triangles."""
     if find_file(folder, "fort.46") is None:
         return None
-    p33, p34, p35 = (os.path.join(folder, "fort.%d" % k)
+    p33, p34, p35 = (find.path(folder, "fort.%d" % k) or
+                     os.path.join(folder, "fort.%d" % k)
                      for k in (33, 34, 35))
     ntrii = _first_int(p34)
     if _first_int(p35) != ntrii:
