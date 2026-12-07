@@ -83,13 +83,17 @@ class GeometryFile:
 
 
 def geometry(rundir):
-    """The unstructured B2.5 geometry of the run, or None."""
+    """The unstructured B2.5 geometry of the run (that of a structured
+    run converted, mesh.structured), or None."""
+    from ..mesh import structured
     for name in GEOMETRY:
         path = find(rundir, name)
         if path is not None:
             g = GeometryFile(path)
             if "cvX" in g:
                 return g
+    if structured.is_structured(rundir):
+        return structured.read(rundir)["_file"]
     return None
 
 

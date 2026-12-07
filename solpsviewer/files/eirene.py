@@ -2,7 +2,8 @@
 by find_file); when fort.46 is there, the triangles of fort.33, fort.34
 and fort.35 in the folder itself (ntread opens them by unit number) and
 the fields of fort.46; the masses of the EIRENE species from its input
-fort.1."""
+fort.1. Those of a structured run (3.0, 3.1) come in the layout of 3.2
+(files.eirene_structured)."""
 
 import json
 import math
@@ -11,6 +12,7 @@ import os
 import numpy as np
 
 from ..balances.fort44 import Fort44
+from . import eirene_structured as structured
 from .find import find_file
 
 DEFAULTS = (6, 3, 3)            # DEF_NATM, DEF_NMOL, DEF_NION of B2.5
@@ -19,7 +21,39 @@ DEFAULTS = (6, 3, 3)            # DEF_NATM, DEF_NMOL, DEF_NION of B2.5
 def fort44(folder):
     """Fort44 of the run, or None without fort.44."""
     rel = find_file(folder, "fort.44")
-    return None if rel is None else Fort44(os.path.join(folder, rel))
+    if rel is None:
+        return None
+    p = os.path.join(folder, rel)
+    g = structured.grid(folder)
+    if g is not None and _words(p, 3)[2] >= 900000:
+        return structured.StructuredFort44(p, g)
+    return Fort44(p)
+
+
+def face_surfaces(folder):
+    """[(B2.5 face, non-default standard surface)] (from 1) of a
+    structured run, what the triangle sides of a 3.2 fort.35 tell: the
+    faces of each surface of fort.44 (eirdiag, fnmti_b2); None for a 3.2
+    run or without fort.44."""
+    if structured.grid(folder) is None:
+        return None
+    f = fort44(folder)
+    if f is None:
+        return None
+    return [(int(face) + 1, k + 1)
+            for k, faces in enumerate(f.standard_faces()) for face in faces]
+
+
+def _words(p, n):
+    """The first n numbers of the first line of a file (0 for none)."""
+    out = [0] * n
+    with open(p, errors="replace") as f:
+        for k, w in enumerate(f.readline().split()[:n]):
+            try:
+                out[k] = int(w)
+            except ValueError:
+                break
+    return out
 
 
 def dimensions(folder, f44):
@@ -51,6 +85,20 @@ def _first_int(path):
 def triangles(folder):
     """The triangles b2plot reads (ntread), None when it reads none (no
     fort.46, or no triangles in fort.34)."""
+    raw = _triangles(folder)
+    if raw is None:
+        return None
+    x, y, c, n = raw
+    g = structured.grid(folder)
+    if g is not None:
+        return Triangles(*structured.triangles(g, x, y, c[:, 1:4],
+                                               n[:, 0], n[:, 1]))
+    return Triangles(x / 100.0, y / 100.0, c[:, 1:4], n[:, 0], n[:, 1])
+
+
+def _triangles(folder):
+    """(x, y (cm), the lines of fort.34 and the cells of fort.35 as
+    ntread reads them), None without triangles."""
     if find_file(folder, "fort.46") is None:
         return None
     p33, p34, p35 = (os.path.join(folder, "fort.%d" % k)
@@ -81,7 +129,7 @@ def triangles(folder):
         f.readline()
         n = np.array([line.split()[10:12] for _, line in zip(range(ntrii),
                                                              f)], np.int64)
-    return Triangles(x / 100.0, y / 100.0, c[:, 1:4], n[:, 0], n[:, 1])
+    return x, y, c, n
 
 
 FIELDS = tuple(q + s for q in ("pden", "eden", "vxden", "vyden", "vzden")
@@ -144,7 +192,11 @@ def fort46(folder, tri, ncv):
     rel = find_file(folder, "fort.46")
     if rel is None or tri is None:
         return None
-    return Fort46(os.path.join(folder, rel), len(tri.corners), ncv)
+    p, ntrii = os.path.join(folder, rel), len(tri.corners)
+    g = structured.grid(folder)
+    if g is not None and _words(p, 1)[0] == ntrii:      # per triangle
+        return structured.fort46(Fort46(p, ntrii, ntrii), g, tri)
+    return Fort46(p, ntrii, ncv)
 
 
 def species_masses(folder):

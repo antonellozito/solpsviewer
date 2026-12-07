@@ -283,38 +283,47 @@ def eirene_faces(r):
 
 def _face_surfaces(r, std, out):
     """{face: EIRENE surface} of the triangle sides in fort.35 (14
-    numbers per triangle: the surface of each side, the faces last), a
-    standard surface of a wall kept against one that is not (the mouth
-    of a pump or a duct); {} without the file."""
-    rel = find_file(r.folder, "fort.35")
+    numbers per triangle: the surface of each side, the faces last; for
+    a structured run the same pairs from fort.44), a standard surface of
+    a wall kept against one that is not (the mouth of a pump or a duct);
+    {} without the file."""
     fs = {}
-    if rel is None:
-        out.append(" Wall interaction: no fort.35, materials only along "
-                   "the outward normals\n")
-        return fs
+    pairs = efiles.face_surfaces(r.folder)
+    if pairs is None:
+        rel = find_file(r.folder, "fort.35")
+        if rel is None:
+            out.append(" Wall interaction: no fort.35, materials only "
+                       "along the outward normals\n")
+            return fs
+        pairs = _fort35_pairs(os.path.join(r.folder, rel))
     nfc = len(r.mesh.fcCv)
     nstd = len(std)
-    lines = trim.Lines(os.path.join(r.folder, rel))
+    for ifc, isf in pairs:
+        if ifc < 1 or ifc > nfc or isf < 1:
+            continue
+        old = fs.get(ifc, 0)
+        if 1 <= old <= nstd and std[old - 1].iliin > 0:
+            if isf > nstd or std[isf - 1].iliin <= 0:
+                continue
+        fs[ifc] = isf
+    return fs
+
+
+def _fort35_pairs(path):
+    """(face, surface) of each triangle side of a 3.2 fort.35, in the
+    order of the file."""
+    lines = trim.Lines(path)
     try:
         ntri = int(lines.numbers(1)[0])
     except (EOFError, ValueError):
-        return fs
+        return
     for _ in range(ntri):
         try:
             v = [int(x) for x in lines.numbers(14)]
         except (EOFError, ValueError):
-            break
+            return
         for k in range(3):
-            ifc = abs(v[11 + k])
-            isf = -v[3 * k + 3]
-            if ifc < 1 or ifc > nfc or isf < 1:
-                continue
-            old = fs.get(ifc, 0)
-            if 1 <= old <= nstd and std[old - 1].iliin > 0:
-                if isf > nstd or std[isf - 1].iliin <= 0:
-                    continue
-            fs[ifc] = isf
-    return fs
+            yield abs(v[11 + k]), -v[3 * k + 3]
 
 
 def _erel(folder):

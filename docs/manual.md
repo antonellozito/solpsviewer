@@ -6,8 +6,12 @@ in 2D and 3D, without typing any b2plot command. For runs of SOLPS-ITER
 3.2 solpsviewer computes the grid, the plasma quantities, the EIRENE neutral
 fields, the frames of the run movies, the neoclassical quantities, the
 atomic data, the chord weights, the wall quantities and the wall heat from
-the run files itself; the other values (older runs) come from the Fortran
-b2plot of the run's SOLPS-ITER installation (b2pl.exe).
+the run files itself; the other values (older 3.2 runs) come from the
+Fortran b2plot of the run's SOLPS-ITER installation (b2pl.exe). Runs of
+SOLPS-ITER 3.0 and 3.1, which b2pl.exe of 3.2 cannot open, are converted as B2.5
+converts them (b2us) and shown without b2pl.exe; the EIRENE neutrals of
+their run movies are shown on the B2.5 cells, averaged as B2.5 3.2 writes
+them.
 
 solpsviewer is not a Python package of its own. It runs only inside a
 SOLPS-ITER installation, on the SOLPS-ITER Python, and imports the b2plot

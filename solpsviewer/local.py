@@ -3,10 +3,13 @@
 SOLPSVIEWER_ENGINE chooses the source of the data: "b2plot" (b2pl.exe
 only), "mixed" (the default: the local engine answers what it can, b2pl.exe
 the rest) or "local" (no b2pl.exe; what the local engine cannot answer
-returns no data). The local engine serves runs with a 3.2 b2fgmtry; other
-runs go to b2pl.exe whole. Requests on the plasma state are answered here
-only when the run has a b2fplasma of version 03.002.001 or later (older
-ones lack sources b2pl.exe computes again). It answers with the decoded
+returns no data). The local engine serves runs with a 3.2 b2fgmtry and
+runs of 3.0 and 3.1 (a structured b2fgmtry and state, converted as b2us
+does: mesh.structured, files.structured_state), which b2pl.exe cannot
+open: for those "mixed" starts no b2pl.exe, as "local". Requests on the
+plasma state are answered here when the run has a b2fplasma of version
+03.002.001 or later, or is structured (older 3.2 ones lack sources
+b2pl.exe computes again). It answers with the decoded
 messages b2pl.exe would send (values in double precision), so the client
 (data.Run) reads both alike.
 """
@@ -31,7 +34,7 @@ from .files import movies
 from .files.find import find_file
 from .files.inputs import B2mn
 from .files.plasma import StateHeader
-from .mesh import derive, messages, wall as wall_mod
+from .mesh import derive, messages, structured, wall as wall_mod
 
 ENGINES = ("b2plot", "mixed", "local")
 INIT = "help\nguigeom\nguimvinf"
@@ -60,10 +63,10 @@ def supported(folder):
     except OSError:
         return False, "no b2fgmtry"
     m = re.match(r"VERSION(\d\d)\.(\d\d\d)", head)
-    if not m or (int(m.group(1)), int(m.group(2))) < (3, 2):
-        return False, "b2fgmtry older than 3.2"
+    if not m:
+        return False, "b2fgmtry without a version"
     try:
-        grid = geometry.read(folder)
+        grid = derive.read_grid(folder)
         why = derive.unsupported(grid, B2mn(folder))
     except (OSError, ValueError, geometry.GridError) as err:
         return False, "b2fgmtry not read: %s" % err
@@ -156,6 +159,9 @@ class LocalEngine:
             self.b2mn = B2mn(f)
             self.mesh = derive.load(f, _GRIDS.pop(os.path.realpath(f),
                                                   None))
+            if self.mesh.structured:            # the sizes after b2us
+                self.header.nCv = self.mesh.nCv
+                self.header.nFc = self.mesh.nFc
             self.console = list(self.mesh.console)
             self.use_eirene = self.b2mn.get_int("b2mndr_eirene", 0)
             self.f44 = eirene_files.fort44(f) if self.use_eirene else None
@@ -167,7 +173,8 @@ class LocalEngine:
 
     def _plasma_run(self):
         """The run of the requests on the plasma state, or None when
-        b2pl.exe answers them (no b2fplasma, or an older one)."""
+        b2pl.exe answers them (no b2fplasma, or an older one of a 3.2
+        run)."""
         h = self.header
         path = os.path.join(self.folder, "b2fplasma")
         if not os.path.isfile(path):
@@ -175,7 +182,7 @@ class LocalEngine:
         species = [species_name(h.zn[i], h.zamin[i], h.zamax[i], h.am[i])
                    for i in range(h.ns)]
         run = Run(self.folder, self.mesh, self.b2mn, h, species, self.label)
-        if run.plasma.version < PLASMA_VERSION:
+        if run.plasma.version < PLASMA_VERSION and not self.mesh.structured:
             return None
         return run
 
@@ -384,7 +391,8 @@ def make_backend(cmd, folder, rundir, record=None):
     ok = name != "b2plot" and supported(folder)[0]
     if not ok:
         return backend.Backend(cmd, folder, record)
-    inner = None if name == "local" else backend.Backend(cmd, folder,
-                                                         record)
+    # b2pl.exe cannot open a structured run: the local engine alone
+    alone = name == "local" or structured.is_structured(folder)
+    inner = None if alone else backend.Backend(cmd, folder, record)
     mixed = MixedBackend(inner, LocalEngine(folder), folder)
     return mixed

@@ -10,6 +10,7 @@ from ..files.cf import CfFile
 from ..files.find import path as find_path
 from ..files.plasma import Plasma
 from ..mesh.metric import metric
+from . import recompute  # noqa: F401  (the sources of old b2fplasma)
 from . import state
 from .arith import fma
 from .texts import Texts
@@ -49,7 +50,12 @@ class Run:
         self.time = header.time
         self.run_label = run_label
         self.texts = Texts(species)
-        self.plasma = Plasma(folder, mesh.nCv, mesh.nFc, self.ns)
+        mapper = None
+        if mesh.structured:
+            from ..files.structured_state import StructuredMap
+            mapper = StructuredMap(mesh.imapCv, mesh.imapFcx, mesh.imapFcy,
+                                   mesh.nCv, mesh.nFc, self.ns)
+        self.plasma = Plasma(folder, mesh.nCv, mesh.nFc, self.ns, mapper)
         self.BoRiS = b2mn.get_real("b2news_BoRiS", 0.0)
         from .matrix import LABELS
         self.labels = LABELS

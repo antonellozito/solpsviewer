@@ -106,16 +106,30 @@ def _value(word):
         return word
 
 
-def boundary_ranges(folder, filename="b2.boundary.parameters"):
-    """(bcstart, bcend) of each boundary condition of the namelist
-    &boundary, or None without the file."""
-    found = namelist(folder, filename, "boundary",
-                     ("nbc", "bcstart", "bcend"))
+def boundary_specs(folder, filename="b2.boundary.parameters"):
+    """[(bcchar, bcpos, bcstart, bcend)] of each boundary condition of the
+    namelist &boundary, None without the file (the faces they name:
+    mesh.specs)."""
+    return _specs(folder, filename, "boundary",
+                  ("nbc", "bcchar", "bcpos", "bcstart", "bcend"))
+
+
+def recycling_specs(folder, filename="b2.neutrals.parameters"):
+    """[(crcstra, rcpos, rcstart, rcend)] of each stratum of the namelist
+    &neutrals, None without the file."""
+    return _specs(folder, filename, "neutrals",
+                  ("nstrai", "crcstra", "rcpos", "rcstart", "rcend"))
+
+
+def _specs(folder, filename, group, names):
+    found = namelist(folder, filename, group, names)
     if found is None:
         return None
-    nbc = found.get("nbc", {}).get(1, 0)
-    lo, hi = found.get("bcstart", {}), found.get("bcend", {})
-    return [(lo.get(i, 0), hi.get(i, 0)) for i in range(1, nbc + 1)]
+    n = int(found.get(names[0], {}).get(1, 0))
+    kind, pos, lo, hi = (found.get(k, {}) for k in names[1:])
+    return [(str(kind.get(i, " ")).strip().upper()[:1] or " ",
+             int(pos.get(i, -2)), int(lo.get(i, 0)), int(hi.get(i, 0)))
+            for i in range(1, n + 1)]
 
 
 def boundary_potentials(folder, filename="b2.boundary.parameters"):

@@ -8,6 +8,7 @@ import os
 import numpy as np
 
 from .. import session
+from ..files import netcdf_balance
 
 NAME = "balance.nc"
 # fields of older balance.nc files under their old names
@@ -37,12 +38,14 @@ def status(rundir):
 
 class BalanceFile:
     """One open balance.nc. Fields come back transposed (the order of the
-    balance scripts), species summed over isplot when asked."""
+    balance scripts), species summed over isplot when asked; that of a
+    structured run in the layout of 3.2 (files.netcdf_balance)."""
 
     def __init__(self, path):
         self.path = path
         self.nc = _netcdf4().Dataset(path)
         self.nc.set_auto_mask(False)
+        self.nc = netcdf_balance.view(self.nc, path)    # structured runs
         self.dims = {k: len(v) for k, v in self.nc.dimensions.items()}
         self.missing = []           # optional fields not in the file
         self.ns = self.dims["ns"]

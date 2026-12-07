@@ -13,10 +13,21 @@ import numpy as np
 
 from .. import kernels
 from ..files import geometry
-from ..files.inputs import B2mn, boundary_ranges
+from ..files.inputs import B2mn, boundary_specs
+from . import structured
+from .specs import label_ranges
 
 class MeshError(RuntimeError):
     pass
+
+
+def read_grid(folder):
+    """The sizes and arrays of the b2fgmtry of folder (geometry.read),
+    a structured one (3.0, 3.1) converted to 3.2 (mesh.structured, the
+    mesh then has structured True)."""
+    if structured.is_structured(folder):
+        return structured.read(folder)
+    return geometry.read(folder)
 
 
 def unsupported(grid, b2mn):
@@ -43,7 +54,8 @@ class Mesh:
 
     def __init__(self, folder, grid=None):
         self.console = []
-        grid = geometry.read(folder) if grid is None else grid
+        grid = read_grid(folder) if grid is None else grid
+        self.structured = False
         for name, value in grid.items():
             if name != "topology":
                 setattr(self, name, value)
@@ -503,16 +515,23 @@ class Mesh:
     # ---- boundary conditions of the faces (b2.boundary.parameters)
     def _boundary_conditions(self, folder):
         """fcBcNo: the boundary condition of each face (0 for none);
-        divFcOr: +1 where a target face's first cell has the lower number,
-        -1 where it has the higher, for faces under a boundary condition."""
+        bcRanges: the range of the face labels of each boundary condition
+        (mesh.specs); divFcOr: +1 where a target face's first cell has the
+        lower number, -1 where it has the higher, for faces under a
+        boundary condition."""
         self.fcBcNo = np.zeros(self.nFc, int)
+        self.bcRanges = []
         if self.b2mn.get_int("b2stbc_boundary_namelist", 0) != 1:
             return
-        ranges = boundary_ranges(folder)
-        if ranges is None:
+        specs = boundary_specs(folder)
+        if specs is None:
             raise MeshError("No b2.boundary.parameters")
+        try:
+            self.bcRanges = label_ranges(self, specs)
+        except ValueError as err:
+            raise MeshError(str(err))
         under = np.zeros(self.nFc, bool)
-        for ib, (lo, hi) in enumerate(ranges, 1):
+        for ib, (lo, hi) in enumerate(self.bcRanges, 1):
             sel = (self.fcLbl >= lo) & (self.fcLbl <= hi)
             if not np.any(sel):
                 raise MeshError("No faces found for boundary condition "

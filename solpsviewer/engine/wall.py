@@ -362,13 +362,13 @@ def phi_applied(r):
     boundary condition of kind S, N, E, W or A whose faces hold it
     (bcpot 1, 4, 21, 22: potpar(1); 3, 11: potpar(2); 7: the boundary
     value, 0 after a run), 0 without the boundary namelist."""
-    from ..files.inputs import boundary_potentials, boundary_ranges
+    from ..files.inputs import boundary_potentials
     w = wall(r)
     out = np.zeros(w.nbnd)
     if r.b2mn.get_int("b2stbc_boundary_namelist", 0) != 1:
         return out
     pots = boundary_potentials(r.folder) or []
-    ranges = boundary_ranges(r.folder) or []
+    ranges = r.mesh.bcRanges
     lbl = r.mesh.fcLbl[w.imapfc - 1]
     done = np.zeros(w.nbnd, bool)
     for (ch, bcpot, p1, p2), (lo, hi) in zip(pots, ranges):

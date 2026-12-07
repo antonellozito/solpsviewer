@@ -44,21 +44,19 @@ def _neutrals(r, names, lower=None):
              "b2stbc_boundary_namelist", 0) == 1 else
          "boundary conditions without b2.boundary.parameters")
 def _bc(r):
-    from ..files.inputs import boundary_ranges
-    return _guard_cells(r, boundary_ranges(r.folder) or [])
+    return _guard_cells(r, r.mesh.bcRanges)
 
 
 @formula("rc", 1, "blank", "Recycling conditions",
          needs=lambda r: "" if _uses_neutrals(r) else
          "recycling conditions without b2.neutrals.parameters")
 def _rc(r):
-    nl = _neutrals(r, ("nstrai", "crcstra", "rcstart", "rcend"))
-    n = nl.get("nstrai", {}).get(1, 0)
-    kind, lo, hi = (nl.get(k, {}) for k in ("crcstra", "rcstart", "rcend"))
-    ranges = [(lo.get(i, 0), hi.get(i, 0))
-              if str(kind.get(i, "")).strip().upper() == "A" else (1, 0)
-              for i in range(1, n + 1)]
-    return _guard_cells(r, ranges)
+    from ..files.inputs import recycling_specs
+    from ..mesh.specs import label_ranges
+    if not _uses_neutrals(r):
+        return np.zeros(r.mesh.nCv)
+    return _guard_cells(r, label_ranges(r.mesh,
+                                        recycling_specs(r.folder, _NEUTRALS)))
 
 
 def _species_index(r, name):

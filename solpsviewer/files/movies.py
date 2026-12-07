@@ -1,6 +1,7 @@
 """The movie files of a run as b2plot lists them for the GUI (mvf_open,
 mvf_var, gui_send_movieinfo): b2movies.nc (file 1, B2.5 cells and
-faces), eirenemovies.nc (file 2, EIRENE triangles) and b2tallies.nc
+faces; that of a structured run on its structured grid: movie_grid),
+eirenemovies.nc (file 2, EIRENE triangles) and b2tallies.nc
 (file 3, volume regions), each with its frame times and the variables
 b2plot can place."""
 
@@ -8,6 +9,7 @@ import os
 
 import numpy as np
 
+from . import movie_grid
 from .find import find_file
 
 NAMES = {1: "b2movies.nc", 2: "eirenemovies.nc", 3: "b2tallies.nc"}
@@ -40,11 +42,15 @@ def shape(var, unlim):
     return nd, sizes[0], 1, ""
 
 
-def placement(ifile, var, unlim, nCv, nFc, ncol_work, eirene):
+def placement(ifile, var, unlim, nCv, nFc, ncol_work, eirene, grid=None):
     """(loc, ncol, dname) of mvf_var: 1 cells, 2 faces, 3 EIRENE
     triangles, 4 volume regions, 0 not usable. eirene: (ntrii, columns
     of the EIRENE stack) when b2plot has the EIRENE triangles, else
-    None."""
+    None; grid: (nx + 2, ny + 2) of a structured run when known."""
+    if ifile == 1 and movie_grid.is_grid(var):
+        loc, _, ncol, dname = movie_grid.placement(var, unlim, nCv, nFc,
+                                                   ncol_work, grid)
+        return loc, ncol, dname
     sh = shape(var, unlim)
     if sh is None:
         return 0, 1, ""
@@ -66,9 +72,11 @@ def placement(ifile, var, unlim, nCv, nFc, ncol_work, eirene):
 
 class MovieFiles:
     """The movie files of a run kept open (mvf_open): per file 1-3 the
-    dataset, its frame dimension and number of frames."""
+    dataset, its frame dimension and number of frames; smap: the
+    StructuredMap of a structured run (movie_grid), else None."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, smap=None):
+        self.smap = smap
         self.ds, self.unlim, self.nt, self.console = {}, {}, {}, []
         for ifile in (1, 2, 3):
             rel = find_file(folder, NAMES[ifile])
@@ -91,6 +99,8 @@ class MovieFiles:
 
     def frame(self, var, k, n, ncol, nd):
         """Frame k (from 1) as (n, ncol) values (nf_get_vara_double)."""
+        if movie_grid.is_grid(var):
+            return movie_grid.frame(var, k, ncol, self.smap)
         if nd == 3:
             return np.asarray(var[k - 1, :ncol, :n], np.float64).T
         return np.asarray(var[k - 1, :n], np.float64)[:, None]

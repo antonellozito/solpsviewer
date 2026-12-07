@@ -43,19 +43,18 @@ other elements) by stratum: launched, sputtered in these strata, ionised,
 absorbed, pumped, deposited, the residual."""
 
 import json
-import os
 import re
 from dataclasses import dataclass, field
 
 import numpy as np
 
 from ..catalog import Quantity
+from ..files import eirene as eirene_files
 from ..model import Field
 from ..tools import cellfiles, inspect, regions
 from ..tools.equilibrium import vertex_values
 from ..tools.wallprofile import _xpoints, target_label, target_names
 from . import ncfile
-from .fort44 import Fort44
 from .strata import Strata
 
 TALLY = ("eirene_mc_papl_sna_bal", "eirene_mc_pmpl_sna_bal",
@@ -154,9 +153,8 @@ class Origin:
         self.lbl = bf.raw("fcLbl").astype(int)
         self.geo = inspect.files(run)[0]
         self.nl = _namelist(run.rundir)
-        f44 = os.path.join(run.rundir, "fort.44")
         try:
-            self.f44 = Fort44(f44) if os.path.isfile(f44) else None
+            self.f44 = eirene_files.fort44(run.rundir)
         except (OSError, ValueError, KeyError, IndexError):
             self.f44 = None
         if self.f44 is not None and self.f44.nstra != bf.nstra:

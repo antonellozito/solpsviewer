@@ -71,7 +71,8 @@ def state_file(folder):
 
 
 class StateHeader:
-    """Sizes, species charges and masses, label and time of the state."""
+    """Sizes, species charges and masses, label and time of the state
+    (nCv and nFc None for a structured state, which has nx, ny, ns)."""
 
     def __init__(self, folder):
         f = GeometryFile(state_file(folder))
@@ -88,7 +89,9 @@ class Plasma:
     folder has one) with the records of b2fstate read over it, unless the
     state file is b2fstati (a run stopped by an error). get(label) gives
     the array with its Fortran dimensions, zeros for a record neither file
-    holds, None for a label of no known layout."""
+    holds, None for a label of no known layout. mapper: the
+    StructuredMap of a structured run, whose records it maps to the 3.2
+    layout."""
 
     # the records b2fstate holds (read_state); they come from b2fstate
     STATE = set("""na ne ua uadia te ti tn po kt zt fna fhe fhi fhn fch fch_32
@@ -98,8 +101,9 @@ class Plasma:
         fchvispar fchvisper fchvisq fchviskt fchinert vaecrb vadia wadia
         veecrb vedia floe_noc floi_noc""".split())
 
-    def __init__(self, folder, nCv, nFc, ns):
+    def __init__(self, folder, nCv, nFc, ns, mapper=None):
         self.sizes = dict(c=nCv, f=nFc, s=ns)
+        self.mapper = mapper
         path = state_file(folder)
         self.initial = os.path.basename(path) == "b2fstati"
         self.state = CfFile(path)
@@ -122,11 +126,23 @@ class Plasma:
     def raw(self, label):
         """The record as read (1D), from the file b2pl.exe takes it from,
         or None."""
+        if self.mapper is not None:
+            return self._mapped(label)
         if label in self.STATE and not self.initial and \
                 label in self.state:
             return self.state.get(label)
         if self.plasma is not None and label in self.plasma:
             return self.plasma.get(label)
+        return None
+
+    def _mapped(self, label):
+        """raw for a structured run, in the 3.2 layout."""
+        if label in self.STATE and not self.initial:
+            a = self.mapper.state(self.state, label)
+            if a is not None:
+                return a
+        if self.plasma is not None:
+            return self.mapper.plasma(self.plasma, label)
         return None
 
     def has(self, label):

@@ -70,6 +70,9 @@ class Neutrals:
         self.area, vol, self.cr, self.cz = triangle_geometry(
             tri.r, tri.z, tri.corners, isymm, width)
         self.vol = vol if f46.volumes is None else f46.volumes
+        # a structured run: the weights of its per-triangle values in
+        # the cell means (files.eirene_structured)
+        self.weights = getattr(f46, "weights", None)
         self.coarse = {} if f46.pux is None else dict(
             pux=f46.pux, puy=f46.puy, pvx=f46.pvx, pvy=f46.pvy)
         masses = files.species_masses(r.folder)

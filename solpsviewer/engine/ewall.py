@@ -338,14 +338,11 @@ def _fsum(v):
 
 
 def _version(r):
-    from ..files.find import find_file
-    import os
-    rel = find_file(r.folder, "fort.44")
-    with open(os.path.join(r.folder, rel)) as f:
-        try:
-            return int(f.readline().split()[1])
-        except (ValueError, IndexError):
-            return 0
+    """The version of fort.44 (its header as the 3.2 file has it)."""
+    try:
+        return int(fort44(r).lines[0].split()[1])
+    except (AttributeError, ValueError, IndexError):
+        return 0
 
 
 def ewall(r):

@@ -291,16 +291,39 @@ def recycling_strata(run):
     """{fcLbl: [stratum numbers]}: the recycling strata of
     b2.neutrals.parameters on each boundary label, those of all species of
     one label together; a stratum of kind 'A' (crcstra) holds the
-    boundary faces with rcstart <= fcLbl <= rcend, as B2.5 reads it."""
+    boundary faces with rcstart <= fcLbl <= rcend, as B2.5 reads it; one
+    of kind S, N, E or W (a row or column of guard cells of a classical
+    grid) the range of the labels of its faces, as B2.5 converts it to
+    kind A."""
     nl = cellfiles.namelist(cellfiles.find(run.rundir,
                                            "b2.neutrals.parameters"))
     kinds = [v.strip("'\" ").upper() for v in nl.get("crcstra", [])]
     start, end = nl.get("rcstart", []), nl.get("rcend", [])
+    guard = _guard_ranges(run) if any(
+        k in ("S", "N", "E", "W") for k in kinds) else []
     out = {}
     for i, k in enumerate(kinds):
-        if k != "A" or i >= min(len(start), len(end)):
+        if k == "A" and i < min(len(start), len(end)):
+            lo, hi = int(start[i]), int(end[i])
+        elif k in ("S", "N", "E", "W") and i < len(guard):
+            lo, hi = guard[i]
+        else:
             continue
-        for v in range(int(start[i]), int(end[i]) + 1):
+        for v in range(lo, hi + 1):
             if v:
                 out.setdefault(v, []).append(i + 1)
     return out
+
+
+def _guard_ranges(run):
+    """The label range of each stratum of b2.neutrals.parameters
+    (mesh.specs), [] when the grid cannot give them."""
+    from types import SimpleNamespace
+    from ..files.geometry import GridError
+    from ..files.inputs import recycling_specs
+    from ..mesh import derive, specs
+    try:
+        mesh = SimpleNamespace(**derive.read_grid(run.rundir))
+        return specs.label_ranges(mesh, recycling_specs(run.rundir))
+    except (OSError, ValueError, KeyError, AttributeError, GridError):
+        return []

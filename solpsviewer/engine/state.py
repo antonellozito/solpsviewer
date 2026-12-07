@@ -232,7 +232,9 @@ def _energy_balance(r):
 @quantity("energy_balance2")
 def _energy_balance2(r):
     """The energy sources of the interior cells (zero in the guard
-    cells)."""
+    cells), from the source records as read."""
+    from .recompute import as_read
+    r = as_read(r)
     c = _consts()
     ni = r.mesh.nCi
     k = slice(0, ni)
@@ -292,6 +294,8 @@ def _energy_balance2(r):
 
 @quantity("particle_balance")
 def _particle_balance(r):
+    from .recompute import as_read
+    r = as_read(r)
     ns = r.ns
     out = np.zeros((r.mesh.nCv, ns))
     for s in range(ns):

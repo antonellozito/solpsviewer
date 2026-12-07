@@ -14,6 +14,8 @@ import numpy as np
 
 from .. import kernels
 from ..files import eirene as eirene_files
+from ..files import eirene_structured
+from ..files import movie_grid
 from ..files import movies as movie_files
 from ..mesh.metric import intcell
 from .arith import fma
@@ -37,7 +39,9 @@ class Movies:
     """The open movie files of a run and b2plot's running sums."""
 
     def __init__(self, r):
-        self.files = movie_files.MovieFiles(r.folder)
+        smap = r.plasma.mapper if r.mesh.structured else None
+        self.files = movie_files.MovieFiles(r.folder, smap)
+        self.grid = None if smap is None else (smap.nx + 2, smap.ny + 2)
         self.slots = [Slot() for _ in range(NSLOT)]
         self.clock = 0
         ns = r.ns
@@ -66,9 +70,12 @@ class Movies:
         unlim = self.files.unlim[ifile]
         loc, ncol, dname = movie_files.placement(
             ifile, var, unlim, r.mesh.nCv, r.mesh.nFc, self.ncol_work,
-            self.eirene)
+            self.eirene, self.grid)
         if loc == 0:
             return var, 0, 0, 1, "", 0
+        if movie_grid.is_grid(var):         # structured grid
+            return var, loc, (r.mesh.nCv, r.mesh.nFc)[loc - 1], ncol, \
+                dname, 0
         nd, n, _, _ = movie_files.shape(var, unlim)
         return var, loc, n, ncol, dname, nd
 
@@ -298,11 +305,25 @@ def push(m, ifile, names, k1, k2, step, std):
             cell[ok] = mean[ir[ok] - 1]
             m.work.append(Field(cell, clab, label))
         else:
-            ic = neutrals(r).ncltal
-            ok = (ic >= 1) & (ic <= n)
-            ext = np.zeros((len(ic), ncol))
-            ext[ok] = mean[ic[ok] - 1]
-            m.ework.append(EField(ext, clab, label))
+            m.ework.append(EField(_triangles(r, mean, n, ncol), clab,
+                                  label))
+
+
+def _triangles(r, mean, n, ncol):
+    """An eirenemovies.nc field (n, ncol) on all the EIRENE triangles:
+    the values of the cells and void triangles (ncltal); that of a
+    structured run, one value per triangle, first made cell means as
+    fort.46 (files.eirene_structured.cell_means)."""
+    nt = neutrals(r)
+    if r.mesh.structured and n == nt.ntrii:
+        mean = eirene_structured.cell_means(mean.T, nt.ixtri,
+                                            nt.weights).T
+        n = len(mean)
+    ic = nt.ncltal
+    ok = (ic >= 1) & (ic <= n)
+    ext = np.zeros((len(ic), ncol))
+    ext[ok] = mean[ic[ok] - 1]
+    return ext
 
 
 # ------------------------------------------------------------- words

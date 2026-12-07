@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .. import runstate
+from ..files import netcdf_history
 from ..describe import wording
 
 B2TIME = "b2time.nc"
@@ -83,12 +84,14 @@ class Item:
 
 class NcFile:
     """An open netCDF file, its arrays as floats (the last ones read
-    kept)."""
+    kept); b2time.nc and b2tallies.nc of a structured run in the layout
+    of 3.2 (files.netcdf_history)."""
 
     def __init__(self, path):
         self.path, self.name = path, os.path.basename(path)
         self.nc = netcdf4().Dataset(path)
         self.nc.set_auto_mask(False)
+        self.nc = netcdf_history.view(self.nc, path)    # structured runs
         self._cache = {}
 
     def close(self):
