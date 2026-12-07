@@ -206,8 +206,10 @@ def fort46(folder, tri, ncv):
 def species_masses(folder):
     """The masses (amu) of the EIRENE atoms, molecules and test ions, as
     find_param reads them from the input fort.1 (fixed format: block 4,
-    the species cards); None without fort.1 or in another format."""
-    rel = find_file(folder, "fort.1")
+    the species cards), else from input.dat, of which fort.1 is the copy
+    made when EIRENE runs (a run copied without it); None without either
+    or in another format."""
+    rel = find_file(folder, "fort.1") or find_file(folder, "input.dat")
     if rel is None:
         return None
     with open(os.path.join(folder, rel), errors="replace") as f:

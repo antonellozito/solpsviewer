@@ -228,7 +228,8 @@ class LocalEngine:
 
     def _runinfo(self, wall):
         h, m = self.header, self.mesh
-        if self.use_eirene and find_file(self.folder, "fort.1") is not None:
+        if self.use_eirene and (find_file(self.folder, "fort.1") or
+                                find_file(self.folder, "input.dat")):
             natm, nmol, nion = eirene_files.dimensions(self.folder,
                                                        self.f44)
         else:
