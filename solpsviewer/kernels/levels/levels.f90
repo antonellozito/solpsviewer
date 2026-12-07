@@ -2,6 +2,7 @@
 ! the same results, are in solpsviewer/engine/stack.py.
 
 subroutine selection_order(n, a, ind)
+  !f2py threadsafe
   ! The order of b2plot's sortda: for each place in turn the first
   ! smallest of the remaining values is swapped into it when it is
   ! smaller than the value there (nothing is smaller than NaN, NaN is
@@ -76,6 +77,7 @@ end subroutine selection_order
 
 subroutine proportional_levels(n, values, vol, npplvp, npplvm, levels, &
                                nlev, status)
+  !f2py threadsafe
   ! Levels that split the integral of |value| vol in equal parts (npplvm
   ! of the negative part first when npplvm > 0), as b2plot's clvp, which
   ! keeps the levels in the front of its sorted data array; the first

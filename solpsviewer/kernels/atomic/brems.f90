@@ -2,6 +2,7 @@
 ! the same results, is in solpsviewer/engine/brems.py.
 
 subroutine brems(n, te, ne, z, out)
+  !f2py threadsafe
   ! W per ion of charge z at te (eV) and ne (cm-3)
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
   implicit none

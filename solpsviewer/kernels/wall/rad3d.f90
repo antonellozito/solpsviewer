@@ -5,6 +5,7 @@
 ! each with work arrays of its own.
 
 subroutine rad3d_shares(ns, ne, nt, xy, es, kt, mf, f, err)
+  !f2py threadsafe
   ! xy(:, i): R Z of source i; es(:, k): R1 Z1 R2 Z2 of segment k;
   ! kt(j): the segment of target j (from 1); mf: times the base parts;
   ! f(i, j): the share of source i reaching target j; err: 0
@@ -31,6 +32,7 @@ end subroutine rad3d_shares
 
 recursive subroutine rad3d_target(ns, ne, nt, xy, es, erl, ezl, ezh, k, &
                                   mf, fj)
+  !f2py threadsafe
   ! the shares fj of the sources reaching segment k
   implicit none
   integer, intent(in) :: ns, ne, nt, k, mf

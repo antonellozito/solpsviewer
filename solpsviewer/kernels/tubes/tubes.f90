@@ -5,6 +5,7 @@
 
 subroutine safety(ncv, nft, nlc, nci, ftcvp, ftcv, closed, x, y, hx, b0, b3, &
                   r0, z0, q, rave)
+  !f2py threadsafe
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
   implicit none
   integer, intent(in) :: ncv, nft, nlc, nci, ftcvp(nft, 2), ftcv(nlc)

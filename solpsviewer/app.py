@@ -1,22 +1,21 @@
 """Main window of solpsviewer: run line with the run commands and
 the theme switch, the 2D view, status bar.
 
-One b2pl.exe per open run serves the data (data.Run); a QTimer
+The data engine of the open run serves the data (data.Run); a QTimer
 drains its events in the GUI thread and hands finished requests to the
-view. There is no console and no b2plot command input. Outside a run
-directory the window opens empty (Open run). The window opens on the
-whole screen and keeps that aspect ratio; nothing is saved on the system
-but the list of runs opened in the SOLPS-ITER session (session.Recent):
-every start begins from the same state. The logo (resources/logo.png) is
+view. There is no console and no command input. Outside a run directory
+the window opens empty (Open run). The window opens on the whole screen
+and keeps that aspect ratio; nothing is saved on the system but the list
+of runs opened with the SOLPS-ITER installation (session.Recent) and the
+installation folder chosen when SOLPSTOP is not set: every start begins
+from the same state. The logo (resources/logo.png) is
 the icon of the program.
 """
 
 import os
 import time
 
-from solpspy.b2plot import backend
-from solpspy.b2plot import build as b2build
-from . import data, runline, runstate, scaling, session, solps, theme
+from . import data, monitors, runline, runstate, scaling, session, theme
 from .qt import QtCore, QtGui, QtWidgets
 from .output import state
 from .output.composer import Composer
@@ -76,9 +75,7 @@ class MainWindow(QtWidgets.QMainWindow):
         scaling.guard_wheel(QtWidgets.QApplication.instance())
         self.setStyleSheet(theme.stylesheet())  # before the widgets exist
         self.run = None
-        self.record = open(args.record, "wb") if args.record else None
         self.waiting = {}           # request ident -> [(tab, want)]
-        self.crash_shown = False
         self._keep = None           # plot settings kept over a reload
         self._stamp = None          # time of b2fstate (live update)
         self._aspect = None         # width / height, fixed at the start
@@ -136,8 +133,8 @@ class MainWindow(QtWidgets.QMainWindow):
         for key, text, tip, slot in (
                 ("open", "Open run\u2026", "Open another run directory "
                  "(Ctrl+O)", self.choose_run),
-                ("recent", "Recent runs", "Runs opened in this SOLPS-ITER "
-                 "session (since source setup.csh)", None),
+                ("recent", "Recent runs", "Runs opened with this "
+                 "SOLPS-ITER installation ($SOLPSTOP)", None),
                 ("reload", "Reload run", "Read the run again, with the "
                  "plot settings (Ctrl+R)", self.reload)):
             b = QtWidgets.QPushButton(text)
@@ -203,8 +200,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.recent.addAction(path).triggered.connect(
                 lambda *_, p=path: self.open_run(p))
         if not runs:
-            self.recent.addAction("No run opened in this session yet"
-                                  ).setEnabled(False)
+            self.recent.addAction("No run opened yet").setEnabled(False)
 
     def no_run(self):
         """The empty window, outside a run directory."""
@@ -287,17 +283,11 @@ class MainWindow(QtWidgets.QMainWindow):
             try:
                 cwd = runstate.view_folder(path, kind)
             except OSError as err:
-                self._status("Cannot prepare the run for b2plot: %s" % err)
-        self.run = data.Run(backend.command(self.args), path, self.record,
-                            cwd=cwd)
+                self._status("Cannot prepare the run without a final "
+                             "state: %s" % err)
+        self.run = data.Run(path, cwd=cwd)
         self.run.state = (kind, why)
-        self.crash_shown = False
-        try:
-            req = self.run.start()
-        except OSError as err:
-            self._status("Cannot start b2plot: %s" % err)
-            self.run = None
-            return
+        req = self.run.start()
         self.waiting[req.ident] = []
         self._keep = None
         self.tab2d.setEnabled(False)
@@ -305,7 +295,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.recent_runs.add(path)
         self.runline.set(session.shown(path))
         self.setWindowTitle("solpsviewer \u2014 " + path)
-        self._status("Reading the run with b2plot\u2026")
+        self._status("Reading the run\u2026")
         self._timer.start()
 
     def stop_run(self):
@@ -319,7 +309,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def _request(self, want):
         role, q, ops, source = want
         if self.run is None or not self.run.alive():
-            self._status("b2plot is not running: Reload run starts it")
+            self._status("The run is closed: Reload run reads it again")
             return
         # sources and fluxes shown as densities (catalog: per), with the
         # unit of the density in the label; the balances and the geometry
@@ -375,20 +365,12 @@ class MainWindow(QtWidgets.QMainWindow):
                 tab.deliver(want, req.result,
                             "".join(req.console))
         self.busy.setVisible(bool(run.pending))
-        ended = run.ended >= {"eof", "console_eof", "exit"}
-        if ended and not self.crash_shown:
-            self.crash_shown = True
-            self.busy.hide()
-            if not run.bye:
-                self._crashed(run)
 
     def _initialised(self, req):
         run = self.run
-        if self._too_old(run, True):
-            return
         if run.geometry is None:
-            self._status("b2plot sent no grid (see the details)")
-            self._error("b2plot did not send the grid of this run.",
+            self._status("No grid read (see the details)")
+            self._error("The grid of this run could not be read.",
                         "".join(run.console[-30:]))
             return
         self.tab2d.set_run(run)
@@ -404,40 +386,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self._species_line()
 
     def _species_line(self):
-        """The run line, again when b2plot sent the EIRENE species."""
+        """The run line, again when the EIRENE species are known."""
         if self.run is not None and self.run.geometry is not None:
             self.runline.set(session.shown(self.run.rundir),
                              runline.details(self.run,
                                              self.tab2d.eirene_names))
-
-    def _too_old(self, run, empty_too):
-        """True, with the message, if the b2pl.exe of run lacks b2plot
-        commands made for solpsviewer (solps.NEEDED), or sent no catalogue
-        (if empty_too): built from an older B2.5."""
-        missing = solps.missing_commands(run.catalog)
-        if not missing or not (run.catalog or empty_too):
-            return False
-        exe = self.args.exe or os.path.join(b2build.build_dir(
-            self.args.standalone, self.args.debugger is not None),
-            "b2pl.exe")
-        self._status("b2plot is too old for solpsviewer (see the details)")
-        self._error(
-            "%s %s: it was built from an older B2.5. Build B2.5 of a "
-            "SOLPS-ITER version that goes with solpsviewer (make in "
-            "modules/B2.5), then Reload run." % (exe, (
-                "lacks b2plot commands made for solpsviewer (%s)"
-                % ", ".join(missing)) if run.catalog else
-                "sent no catalogue of its b2plot commands"),
-            "".join(run.console[-30:]))
-        return True
-
-    def _crashed(self, run):
-        if run.geometry is None and self._too_old(run, False):
-            return
-        self._status("b2plot stopped (exit status %s)" % run.exit_status)
-        self._error("b2plot stopped unexpectedly (exit status %s). "
-                    "Reload run starts it again." % run.exit_status,
-                    "".join(run.console[-30:]))
 
     # ----------------------------------------------------------- helpers
     def _status(self, text):
@@ -472,13 +425,13 @@ class MainWindow(QtWidgets.QMainWindow):
             QtCore.QTimer.singleShot(0, self.fit_to_screen)
 
     def fit_to_screen(self):
-        """The window on the available area of its screen (frame
-        included); its aspect ratio is kept from then on and the plot
+        """The window on the available area of its screen (of one monitor
+        when the screen spans several: monitors.py; frame included); its
+        aspect ratio is kept from then on and the plot
         scales with it."""
-        screen = self.screen() or QtGui.QGuiApplication.primaryScreen()
-        if screen is None:
+        g = monitors.area(self, first=True)
+        if g is None:
             return
-        g = screen.availableGeometry()
         frame, inner = self.frameGeometry(), self.geometry()
         left, top = inner.x() - frame.x(), inner.y() - frame.y()
         right = frame.width() - inner.width() - left
@@ -531,9 +484,30 @@ class MainWindow(QtWidgets.QMainWindow):
         self._timer.stop()
         self.tab2d.imas.close()         # its reader process
         self.stop_run()
-        if self.record is not None:
-            self.record.close()
         event.accept()
+
+
+def ask_solpstop():
+    """SOLPSTOP (the SOLPS-ITER installation: atomic data, the runs
+    folder) when it is not set: the folder chosen before, else one chosen
+    now (Cancel: none)."""
+    if os.environ.get("SOLPSTOP"):
+        return
+    path = session.remembered_solpstop()
+    while not path:
+        path = QtWidgets.QFileDialog.getExistingDirectory(
+            None, "SOLPS-ITER installation (SOLPSTOP is not set): atomic "
+            "data and runs; Cancel to go on without")
+        if not path:
+            return
+        if not session.is_solpstop(path):
+            QtWidgets.QMessageBox.warning(
+                None, "solpsviewer", "%s is no SOLPS-ITER installation (no "
+                "setup.csh or setup.ksh in it)." % path)
+            path = ""
+            continue
+        session.remember_solpstop(path)
+    os.environ["SOLPSTOP"] = path
 
 
 def main(args):
@@ -541,6 +515,7 @@ def main(args):
         ["solpsviewer"])
     app.setApplicationName("solpsviewer")
     app.setWindowIcon(QtGui.QIcon(LOGO))        # the icon of the program
+    ask_solpstop()
     win = MainWindow(args)
     win.show()
     if session.is_run(args.rundir):

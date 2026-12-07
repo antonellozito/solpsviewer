@@ -19,7 +19,7 @@ MISSING = {"structure": "No structure.dat or mesh.extra found for this "
                       "O-point)",
            "midplanes": "No rzimp or rzomp in b2.user.parameters, or not "
                         "on the B2.5 grid",
-           "targets": "No divertor targets sent by b2plot"}
+           "targets": "No divertor targets in the grid"}
 NO_STYLE = ("opoints", "xpoints")      # rows without a line style
 FILL_STYLES = ("empty", "full", "pattern")      # of the structure
 MARKER_SIZES = (4, 5, 6, 8, 10, 12, 14, 16, 20)

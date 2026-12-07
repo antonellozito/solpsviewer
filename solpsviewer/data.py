@@ -1,21 +1,21 @@
-"""Data client of the GUI: raw grid, overlays and fields from b2pl.exe.
+"""Data client of the GUI: grid, overlays and fields of a run from the
+data engine (local.py).
 
-The GUI sends only the data commands of b2plot (guigeom, guifield,
-guiefld, guivect, each request ended by "<id> sync") and receives raw
-arrays. Reading the run and computing the quantities stay in Fortran;
-this module only decodes and caches what b2plot sends.
+The GUI sends requests in the command language of b2plot (guigeom,
+guifield, guiefld, guivect, each request ended by "<id> sync") and
+receives arrays. The engine reads the run and computes the quantities;
+this module turns its messages into the objects of the GUI and caches
+them.
 """
 
 import os
 import queue
 import re
-import struct
 from dataclasses import dataclass, field
 
 import numpy as np
 
-from solpspy.b2plot import protocol
-from . import local
+from . import local, message
 from .model import (MovieFile, MovieVar, PsiMap, TriMesh, make_face_field,
                     make_target_faces,
                     make_faces, make_field, make_geometry, make_vector,
@@ -24,7 +24,7 @@ from .model import (MovieFile, MovieVar, PsiMap, TriMesh, make_face_field,
 MOVIE_FILES = (1, 2)    # b2movies.nc, eirenemovies.nc (not b2tallies.nc)
 CACHE_BYTES = 512 * 2 ** 20     # fields kept (movie frames add up)
 
-OP = protocol.OPCODES
+OP = message.OPCODES
 # overlay roles of b2plot: 1 mesh.extra, 4 structure.dat
 LAYER_ROLES = {1: "vessel", 2: "separatrices", 3: "boundary",
                4: "structure", 5: "wall"}
@@ -72,12 +72,13 @@ def lines(text):
 
 
 class Run:
-    """One b2pl.exe serving the data of one run directory."""
+    """The data of one run directory, served by the data engine."""
 
-    def __init__(self, cmd, rundir, record=None, cwd=None):
-        """cwd: where b2plot runs (default the run directory)."""
-        self.backend = local.make_backend(cmd, cwd or rundir, rundir,
-                                          record)
+    def __init__(self, rundir, cwd=None):
+        """cwd: the folder whose files the engine reads (default the run
+        directory; runstate.view_folder for a run without final
+        state)."""
+        self.backend = local.make_backend(cwd or rundir)
         self.rundir = rundir
         self.state = ("finished", "")   # runstate.state of the run
         self.info = None
@@ -85,7 +86,7 @@ class Run:
         self.geometry = None
         self.layers = {}            # role name -> (n, 4) segments
         self.trimesh = None
-        self.eirene = True          # b2plot has EIRENE data (_no_eirene)
+        self.eirene = True          # EIRENE data in the run (_no_eirene)
         self.left_out = []          # movie files left out for want of it
         self.psimap = None
         self.movies = {}            # 1, 2 -> MovieFile
@@ -104,8 +105,6 @@ class Run:
     # ------------------------------------------------------------ control
     def start(self):
         self.backend.start()
-        # the catalogue first: there even if an older b2pl.exe stops at a
-        # command made for solpsviewer (app.MainWindow._too_old)
         return self._request("init", "", "help\nguigeom\nguimvinf\n")
 
     def stop(self):
@@ -189,9 +188,7 @@ class Run:
         return self._request(kind, name, text + "\n", ops, source, per)
 
     def faces(self):
-        """The faces of the grid (model.Faces) or a Request; None when the
-        b2pl.exe of the run has no guifgeom (older than solpsviewer's face
-        comparisons)."""
+        """The faces of the grid (model.Faces) or a Request."""
         if not self.has("guifgeom"):
             return None
         found = self._lookup("faces", "", ())
@@ -201,7 +198,7 @@ class Run:
     def face(self, name):
         """A face array of the plasma state (model.FaceField: fna, fmo,
         fne, fhe, fhi, fht, fch, fhj, fhm, fhp, fna_32, fna_52, fhn) or a
-        Request; None without guiface in the b2pl.exe."""
+        Request."""
         if not self.has("guiface"):
             return None
         found = self._lookup("face", name, ())
@@ -210,7 +207,7 @@ class Run:
 
     def target_faces(self):
         """The faces of the grid targets (model.TargetFaces) or a
-        Request; None without guitface in the b2pl.exe."""
+        Request."""
         if not self.has("guitface"):
             return None
         found = self._lookup("tfaces", "", ())
@@ -218,7 +215,7 @@ class Run:
             "tfaces", "", "guitface\n")
 
     def has(self, command):
-        """Whether the b2pl.exe of the run has the b2plot command."""
+        """Whether the engine has the command (its catalogue)."""
         return any(command == n.strip() for cat, entries in self.catalog
                    if cat == "Matrix functions" for n, _, _ in entries)
 
@@ -273,11 +270,7 @@ class Run:
             except queue.Empty:
                 break
             kind = event[0]
-            if kind == "message":
-                req = self._message(event[1], event[2])
-                if req is not None:
-                    done.append(req)
-            elif kind == "decoded":         # from the local engine
+            if kind == "decoded":
                 req = self._handle(event[1])
                 if req is not None:
                     done.append(req)
@@ -285,24 +278,12 @@ class Run:
                 self.console.append(event[1])
                 if self.pending:
                     self.pending[0].console.append(event[1])
-            elif kind == "error":
-                self.console.append("protocol error: %s\n" % event[1])
             else:
                 self.ended.add(kind)
                 if kind == "exit":
                     self.exit_status = event[1]
         del self.console[:-200]
         return done
-
-    def _message(self, op, payload):
-        if self._layer is not None and op == 40:
-            self._segments.append(struct.unpack_from("=4f", payload))
-            return None
-        if self._layer is None and op == 41 or op not in (
-                1, 2, 3, 4, 5, 41, 70, 71, 72, 73, 74, 75, 77, 78, 79, 80,
-                81, 82, 83):
-            return None
-        return self._handle(protocol.decode(op, payload))
 
     def _handle(self, m):
         """A decoded message; the request it completes, else None."""
@@ -394,18 +375,16 @@ class Run:
         return req
 
     def _no_eirene(self):
-        """b2plot sends the EIRENE triangles only when it has read the
-        EIRENE output (fort.46: none before a run has ended once, nor in a
-        run without EIRENE); without it b2plot has no EIRENE data and
-        b2pl.exe stops at any EIRENE quantity (its EIRENE arrays are not
-        allocated). Its EIRENE quantities are left out of the catalogue
-        and the EIRENE movie file (on those triangles) out of the movie
-        files."""
+        """The engine sends the EIRENE triangles only when the run has
+        the EIRENE output (fort.46: none before a run has ended once, nor
+        in a run without EIRENE); without it there are no EIRENE data: the
+        EIRENE quantities are left out of the catalogue and the EIRENE
+        movie file (on those triangles) out of the movie files."""
         self.eirene = False
         self.catalog = [c for c in self.catalog
                         if c[0] != "Eirene quantities"]
         movie = self.movies.pop(2, None)
         if movie is not None:
             self.left_out.append(
-                "%s left out: b2plot read no EIRENE output (fort.46), so "
-                "it has no EIRENE triangles" % os.path.basename(movie.path))
+                "%s left out: the run has no EIRENE output (fort.46), so "
+                "no EIRENE triangles" % os.path.basename(movie.path))

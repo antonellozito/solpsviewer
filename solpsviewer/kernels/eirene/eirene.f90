@@ -3,6 +3,7 @@
 
 subroutine triangle_geometry(nknot, ntri, x, y, corners, isymm, width, &
                              area, vol, cr, cz)
+  !f2py threadsafe
   ! Area (the product of the first edge pair fused with the cross term),
   ! volume (2 pi times the mean x or y for isymm 1, 2 or 3, 4, the width
   ! for a slab), centroid.
@@ -35,6 +36,7 @@ end subroutine triangle_geometry
 
 
 subroutine neutral_moments(what, n, ntri, pden, other, mass, out)
+  !f2py threadsafe
   ! From the fort.46 fields (cm^-3, eV.cm^-3, g.cm^-2.s^-1) of n species
   ! with masses (kg): what 0 velocity other/pden/(mass 1000)/100 (0 where
   ! pden <= 0), 1 temperature 2/3 other/pden (0 where pden <= 0), 2
@@ -67,6 +69,7 @@ end subroutine neutral_moments
 
 
 subroutine cell_average(ncv, nz, nin, ntri, first, order, values, out)
+  !f2py threadsafe
   ! The mean of the triangles of each cell, added in triangle order
   ! (order: the nin triangles inside cells sorted by cell, then by number;
   ! first: where each cell's triangles start in order, ncv + 1 entries);
@@ -94,6 +97,7 @@ end subroutine cell_average
 
 
 subroutine cells_to_triangles(ncv, nz, ntri, ixtri, values, out)
+  !f2py threadsafe
   ! The value of its cell in each triangle (ixtri, from 1), 0 in the
   ! triangles outside the cells.
   implicit none

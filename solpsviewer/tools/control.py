@@ -1084,11 +1084,11 @@ class Tools:
             q = next((q for q in tab.final_quantities if q.name == name),
                      None)
             if q is None:
-                tab.status.emit("Statistics need the volumes (b2plot %s)"
+                tab.status.emit("Statistics need the volumes (label %s)"
                                 % name)
             elif not self.waiting:
                 self.waiting = True
-                tab.status.emit("Loading the volumes (b2plot %s)…"
+                tab.status.emit("Loading the volumes (label %s)…"
                                 % name)
                 tab.request.emit(("tools", q, (), None))
             return

@@ -4,15 +4,14 @@ OVERLAY_END), PSIMAP, TRIMESH, FACEGEOM and TARGETFACES."""
 
 import numpy as np
 
-from solpspy.b2plot import protocol
-
+from .. import message as msg
 from ..files import extras
 
 BIG = 1.0e30
 
 
 def message(op, **fields):
-    return protocol.Message(op, protocol.NAMES[op], fields)
+    return msg.make(op, **fields)
 
 
 def _f(values):

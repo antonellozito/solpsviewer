@@ -537,9 +537,8 @@ class WallProfile(QtWidgets.QGroupBox):
                         continue
                     if self.failed is not run:
                         self.failed = run
-                        tab.status.emit("No wall label %s in b2plot: the "
-                                        "components need B2.5 built with "
-                                        "them" % label)
+                        tab.status.emit("No wall label %s: the components "
+                                        "need a run with them" % label)
                     return None
                 v = v + np.asarray(wall_values(d, cols if len(
                     d.columns) == len(w.columns) else range(len(

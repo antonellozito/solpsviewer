@@ -5,6 +5,7 @@
 ! order (index p) as the Python versions keep them.
 
 subroutine cell_psi(ncv, nvx, nl, cvvxp, cvvx, vxfpsi, cvfpsi, dpsi)
+  !f2py threadsafe
   implicit none
   integer, intent(in) :: ncv, nvx, nl
   integer, intent(in) :: cvvxp(ncv, 2), cvvx(nl)
@@ -28,6 +29,7 @@ end subroutine cell_psi
 
 subroutine vertex_weights(style, nci, nw, nvx, ncv, nl, vxcvp, vxcv, cvvxp, &
                           cvvol, cvx, cvy, vxx, vxy, cvfpsi, vxfpsi, dpsi, w)
+  !f2py threadsafe
   ! The weight of each of the nw (vertex, cell) pairs, numbered in the
   ! order of a loop over the vertices and their cells.
   implicit none
@@ -174,6 +176,7 @@ end subroutine vertex_weights
 
 subroutine field_directions(nfc, nvx, ncv, nci, nl, fcvx, vxx, vxy, fcqalf, &
                             fcqbet, fcbb, fcht, cvfcp, cvfc, fceb, cvhy)
+  !f2py threadsafe
   ! Unit vectors along B on the faces and the cell widths across the
   ! flux tubes (half the sum of fcHt |fcQalf(0)| over the faces, the full
   ! sum in guard cells).
@@ -217,6 +220,7 @@ end subroutine field_directions
 subroutine connection(ncv, nfc, nft, nlc, nlf, nlcf, ftcvp, ftcv, ftfcp, &
                       ftfc, fccv, fchc, fcht, cvfcp, cvfc, cvbb, cvvol, cvsz, &
                       closed, ftconn, fteps, ftbbav2, conn)
+  !f2py threadsafe
   ! Parallel connection lengths: per flux tube the sum of the parallel
   ! cell lengths, the eps and <B^2> of closed tubes, and per cell the
   ! shorter way to an end of its open tube (the tube's total if closed).
@@ -303,6 +307,7 @@ end subroutine connection
 
 subroutine poloidal_sign(ncv, nci, nft, nl, ftcvp, ftcv, closed, cvx, cvy, &
                          cvhx, cveb, signmf, r0, z0)
+  !f2py threadsafe
   ! The sign of the poloidal field from the first closed tube (around its
   ! cvHx-weighted centre), else that of cvEb(1, 1). Sums in tube order with
   ! early exits: serial.
@@ -351,6 +356,7 @@ end subroutine poloidal_sign
 
 
 subroutine intface(nfc, ncv, nk, fccv, w, c, out)
+  !f2py threadsafe
   ! Cell values to faces, weighted by the far cell's share of w.
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
   implicit none
@@ -370,6 +376,7 @@ end subroutine intface
 
 
 subroutine intvertex(nvx, ncv, nl, nw, nk, vxcvp, vxcv, vxvol, c, out)
+  !f2py threadsafe
   ! Cell values to vertices, weighted by 1/vxVol of each pair.
   implicit none
   integer, intent(in) :: nvx, ncv, nl, nw, nk
@@ -396,6 +403,7 @@ end subroutine intvertex
 
 
 subroutine intcell(ncv, nfc, nl, nw, cvfcp, cvfc, weights, face, out)
+  !f2py threadsafe
   ! Face values to cells by the per-(cell, face) weights, each product
   ! added fused in list order, over the sum of the weights.
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
@@ -421,6 +429,7 @@ end subroutine intcell
 
 subroutine face_difference(nfc, ncv, nvx, nl, nw, direction, fccv, fcvx, fcqalf, &
                            fcqbet, fchc, fcht, vxcvp, vxcv, vxvol, c, out)
+  !f2py threadsafe
   ! diff_p (direction 0) or diff_r (1): the cell difference by fcQalf
   ! plus the vertex difference by the face's cell widths over its length
   ! and fcQbet of the other direction, fused.
@@ -446,6 +455,7 @@ end subroutine face_difference
 
 
 subroutine div(ncv, nfc, nl, nk, fccv, cvfcp, cvfc, flux, out)
+  !f2py threadsafe
   ! Divergence of face fluxes (nfc, 2, nk): both components out of cell
   ! 1 and into cell 2, added to each cell in face order (its faces
   ! sorted, so that the cells can be done in parallel).

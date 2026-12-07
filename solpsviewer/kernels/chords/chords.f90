@@ -5,6 +5,7 @@
 ! searches are not parallel: each starts from the polygon of the last.
 
 subroutine chord_cover(np1, ptr, ne, sides, bounds, head, nxt, poly, npos)
+  !f2py threadsafe
   ! ptr: the first side of each polygon (from 1) and one after the last;
   ! sides(:, k): r1 z1 r2 z2; head: the first link of each square, nxt
   ! the next link, poly the polygon of a link; npos: links used (-1 when
@@ -91,6 +92,7 @@ end subroutine chord_cover
 
 
 integer function chord_ipos(x, xlo, xhi)
+  !f2py threadsafe
   ! the square (from 1) of x between xlo and xhi
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
   implicit none
@@ -100,6 +102,7 @@ end function chord_ipos
 
 
 real(8) function chord_pos(i, xlo, xhi)
+  !f2py threadsafe
   ! the lower edge of square i
   implicit none
   integer, intent(in) :: i
@@ -109,6 +112,7 @@ end function chord_pos
 
 
 integer function chord_square_list(x, y, z, bounds, head, r, zz)
+  !f2py threadsafe
   ! the first link of the square of the point, 0 outside the box
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
   implicit none
@@ -129,6 +133,7 @@ end function chord_square_list
 subroutine chord_find_cells(npt, px, py, pz, bounds, head, nl, nxt, poly, &
                             nci, ncv, cvfcp, nfp, cvfc, nfc, fcvx, nvx, vxx, &
                             vxy, last0, found, last)
+  !f2py threadsafe
   ! found: the cell (from 1, 0 for none) of each point
   implicit none
   integer, intent(in) :: npt, nl, nci, ncv, nfp, nfc, nvx
@@ -167,6 +172,7 @@ end subroutine chord_find_cells
 
 logical function chord_inside_cell(ic, r, z, nci, ncv, cvfcp, nfp, cvfc, &
                                    nfc, fcvx, nvx, vxx, vxy)
+  !f2py threadsafe
   ! the winding angle of the faces of cell ic around (r, z), the faces
   ! joined at their vertices in the order they come
   implicit none
@@ -224,6 +230,7 @@ end function chord_inside_cell
 
 
 real(8) function chord_term(r1, z1, r2, z2, r, z)
+  !f2py threadsafe
   ! the angle the side from (r1, z1) to (r2, z2) is seen under from (r, z)
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
   implicit none
@@ -236,6 +243,7 @@ end function chord_term
 subroutine chord_find_triangles(npt, px, py, pz, bounds, head, nl, nxt, &
                                 poly, ntri, necke, nk, xt, yt, last0, found, &
                                 last)
+  !f2py threadsafe
   ! found: the triangle (from 1, 0 for none) of each point
   implicit none
   integer, intent(in) :: npt, nl, ntri, nk
@@ -270,6 +278,7 @@ end subroutine chord_find_triangles
 
 
 logical function chord_inside_triangle(t, r, z, ntri, necke, nk, xt, yt)
+  !f2py threadsafe
   ! (r, z) on the same side of the three sides of triangle t
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
   implicit none

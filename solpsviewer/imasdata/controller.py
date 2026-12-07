@@ -446,10 +446,10 @@ class ImasTab:
                            getattr(run, "eirene", True))
         known = self._known()
         keep = []
-        for p in self.table.pairs:      # b2plot quantities of this b2pl.exe
+        for p in self.table.pairs:      # labels of the run
             lost = sorted(lab for lab in p.labels if lab not in known)
             if lost:
-                self.table.missing.append((p.description, "the b2pl.exe of "
+                self.table.missing.append((p.description,
                                            "the run has no %s" %
                                            ", ".join(lost)))
             else:
@@ -503,8 +503,8 @@ class ImasTab:
         for p in extra.pairs:
             lost = sorted(lab for lab in p.labels if lab not in known)
             if lost:
-                extra.missing.append((p.description, "the b2pl.exe of the "
-                                      "run has no %s" % ", ".join(lost)))
+                extra.missing.append((p.description, "the run has no %s"
+                                      % ", ".join(lost)))
             else:
                 self.table.pairs.append(p)
         self.table.missing.extend(extra.missing)
@@ -653,14 +653,12 @@ class ImasTab:
                      "cells of the separatrix face at the outer midplane, "
                      "the vertex of the strike point, "
                      "the power through the target faces. The run's "
-                     "sources and radiation are those b2plot reads "
-                     "(b2fplasma: the start of the last time step); the "
+                     "sources and radiation are those of b2fplasma "
+                     "(the start of the last time step); the "
                      "entry's are recomputed from the final state: on a "
                      "run that has not converged they differ.")
         if fs is None:
-            notes.append("The b2pl.exe of the run sends no face arrays "
-                         "(guiface): no values on faces; rebuild it "
-                         "(gmake b25eirene).")
+            notes.append("No face arrays of the run: no values on faces.")
         self.page.set_rows(rows, " ".join(notes))
 
     # ------------------------------------------------------- entry values

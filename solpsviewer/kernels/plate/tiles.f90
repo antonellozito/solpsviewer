@@ -8,6 +8,7 @@
 subroutine tile_loads(nx, nz, vz, vy, tp, tlen, depth, xg, zg, dz, dn, &
                       u1z, u1n, u2z, u2n, sina0, qe, qi, ti, amass, zion, &
                       bmag, nsamp, qtop, qlead, qtrail, pw, nfall, info, err)
+  !f2py threadsafe
   ! the electron load qe on the field lines, the ion load qi on the
   ! orbits (nsamp > 0) or the field lines; err 1: a field line misses,
   ! 2: faulty orbit input, 3: an orbit's field line misses
@@ -75,6 +76,7 @@ end subroutine tile_loads
 
 subroutine tl_cut(vz, vy, tp, dz, dn, dd, dhz, dhn, nhz, nhn, wz, wy, cv, &
                   lv, dc, dl)
+  !f2py threadsafe
   implicit none
   real(8), intent(in) :: vz(4), vy(4), tp, dz, dn
   real(8), intent(out) :: dd, dhz, dhn, nhz, nhn, wz(5), wy(5), cv(5), &
@@ -99,6 +101,7 @@ end subroutine tl_cut
 
 
 subroutine tl_deposit(n, sa, sb, pw, g, q)
+  !f2py threadsafe
   implicit none
   integer, intent(in) :: n
   real(8), intent(in) :: sa, sb, pw, g(n)
@@ -131,6 +134,7 @@ end subroutine tl_deposit
 
 subroutine tl_hit(nx, nz, e, f, fb, pwr, tlen, depth, xg, zg, qtop, qlead, &
                   qtrail, pw)
+  !f2py threadsafe
   implicit none
   integer, intent(in) :: nx, nz, e
   real(8), intent(in) :: f, fb, pwr, tlen, depth, xg(nx), zg(nz)
@@ -148,6 +152,7 @@ end subroutine tl_hit
 
 
 subroutine tl_first(c, cv, lv, dc, dl, e, j, f)
+  !f2py threadsafe
   implicit none
   real(8), intent(in) :: c, cv(5), lv(5), dc, dl
   integer, intent(out) :: e, j
@@ -179,6 +184,7 @@ end subroutine tl_first
 
 subroutine tl_fieldline(nx, nz, vz, vy, tp, dz, dn, sina0, q0, tlen, depth, &
                         xg, zg, qtop, qlead, qtrail, pw, info, err)
+  !f2py threadsafe
   ! the load q0 along the field lines; info 1: the tiles shadow each
   ! other entirely; err 1: a field line misses
   implicit none
@@ -235,6 +241,7 @@ end subroutine tl_fieldline
 
 
 real(8) function tl_halton(i, nb)
+  !f2py threadsafe
   implicit none
   integer, intent(in) :: i, nb
   real(8) :: f
@@ -251,6 +258,7 @@ end function tl_halton
 
 
 subroutine tl_sample(i, vt, amass, zion, bmag, rho, cotb)
+  !f2py threadsafe
   ! Larmor radius and cot(pitch) of orbit sample i
   implicit none
   integer, intent(in) :: i
@@ -279,6 +287,7 @@ end subroutine tl_sample
 
 
 subroutine tl_orbit(i, geo, rho, cotb, tp, wz, wy, ehit, frhit)
+  !f2py threadsafe
   ! the first crossing (edge, fraction) of orbit sample i, edge 0 if
   ! none was found
   implicit none
@@ -447,6 +456,7 @@ end subroutine tl_orbit
 ! ------------------------------------------------------------ conduction
 subroutine tile_steady_all(nt, nx, nz, pm, xg, zg, qtop, qlead, qtrail, t, &
                            ok, res, cap, sok, sres, scap)
+  !f2py threadsafe
   ! steady temperatures t(:, :, k) of the tiles from the depth profile
   ! of the mean load of the top (its ok, residual, capped: sok, sres,
   ! scap)
@@ -468,6 +478,7 @@ end subroutine tile_steady_all
 
 subroutine tile_transient_all(nt, nx, nz, pm, xg, zg, qtop, qlead, qtrail, &
                               dt, t0, t, cap, err)
+  !f2py threadsafe
   ! the temperatures of the tiles after dt from t0; err 1: no
   ! convergence
   implicit none
@@ -490,6 +501,7 @@ end subroutine tile_transient_all
 
 
 subroutine tl_fluxes(nx, nz, pm, xg, zg, t, qtop, qlead, qtrail, f)
+  !f2py threadsafe
   implicit none
   integer, intent(in) :: nx, nz
   real(8), intent(in) :: pm(25), xg(nx), zg(nz), t(nx, nz), qtop(nx), &
@@ -536,6 +548,7 @@ end subroutine tl_fluxes
 
 
 integer function tl_col(nx, nz, i, j)
+  !f2py threadsafe
   ! the unknown of node (i, j): the shorter direction inner
   implicit none
   integer, intent(in) :: nx, nz, i, j
@@ -549,6 +562,7 @@ end function tl_col
 
 subroutine tl_factors(nx, nz, pm, xg, zg, t, rv, qtop, qlead, qtrail, kb, &
                       ab, ipiv, ok)
+  !f2py threadsafe
   ! band LU of rv Cp - df/dt at t (differences, five colours of nodes)
   implicit none
   integer, intent(in) :: nx, nz, kb
@@ -600,6 +614,7 @@ end subroutine tl_factors
 
 
 subroutine tl_band_factor(n, kb, ab, ipiv, ok)
+  !f2py threadsafe
   ! LU with partial pivoting, kb sub- and super-diagonals, band storage
   implicit none
   integer, intent(in) :: n, kb
@@ -652,6 +667,7 @@ end subroutine tl_band_factor
 
 
 subroutine tl_correction(nx, nz, kb, ab, ipiv, r, dt)
+  !f2py threadsafe
   ! dt = -A^-1 r with the band factors
   implicit none
   integer, intent(in) :: nx, nz, kb, ipiv(nx * nz)
@@ -695,6 +711,7 @@ end subroutine tl_correction
 
 
 subroutine tl_rv(nx, nz, pm, xg, zg, h, rv)
+  !f2py threadsafe
   implicit none
   integer, intent(in) :: nx, nz
   real(8), intent(in) :: pm(25), xg(nx), zg(nz), h
@@ -712,6 +729,7 @@ end subroutine tl_rv
 
 
 subroutine tl_be(nx, nz, pm, xg, zg, qtop, qlead, qtrail, t0, h, t, ok)
+  !f2py threadsafe
   ! one implicit step h from t0
   implicit none
   integer, intent(in) :: nx, nz
@@ -758,6 +776,7 @@ end subroutine tl_be
 
 subroutine tl_transient(nx, nz, pm, xg, zg, qtop, qlead, qtrail, dt, t, cap, &
                         err)
+  !f2py threadsafe
   implicit none
   integer, intent(in) :: nx, nz
   real(8), intent(in) :: pm(25), xg(nx), zg(nz), qtop(nx), qlead(nz), &
@@ -817,6 +836,7 @@ end subroutine tl_transient
 
 subroutine tl_steady(nx, nz, pm, xg, zg, qtop, qlead, qtrail, t, ok, rnorm, &
                      cap, sok, sres, scap)
+  !f2py threadsafe
   implicit none
   integer, intent(in) :: nx, nz
   real(8), intent(in) :: pm(25), xg(nx), zg(nz), qtop(nx), qlead(nz), &

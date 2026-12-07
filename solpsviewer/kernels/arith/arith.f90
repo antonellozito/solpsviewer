@@ -4,6 +4,7 @@
 ! solpsviewer/engine/arith.py.
 
 subroutine fma(n, a, b, c, out)
+  !f2py threadsafe
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
   implicit none
   integer, intent(in) :: n
@@ -18,6 +19,7 @@ end subroutine fma
 
 
 subroutine power(n, a, e, out)
+  !f2py threadsafe
   implicit none
   integer, intent(in) :: n
   real(8), intent(in) :: a(n), e

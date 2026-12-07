@@ -7,6 +7,7 @@ subroutine surfaces(ncv, nft, nfc, nvx, nlc, nlf, nlv, nmx, ftcvp, ftcv, &
                     tclosed, closed, bb, hx, x, conn, cvfcp, cvfc, fcvx, &
                     vxfs, fcht, fcqgam, cvvxp, cvvx, vxx, geo, fm, theta, &
                     top, rhomax)
+  !f2py threadsafe
   ! geo per tube: bav, b2av, bi2a, rbt, bgradp, dpsidr, rnq, fc, gclass,
   ! r2i, rho, width (zero on open tubes); top: the cell of largest R.
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
@@ -129,6 +130,7 @@ end subroutine surfaces
 
 
 real(8) function tube_average(ncv, n, cells, use, b0, hx, v)
+  !f2py threadsafe
   ! The flux surface average of the values v at the n cells of a tube
   ! over the cells flagged in use: each weighted by hx/bx, its face
   ! values by the weights of its neighbours along the tube.
@@ -166,6 +168,7 @@ end function tube_average
 
 
 subroutine averages(ncv, n, nq, cells, use, b0, hx, q, out)
+  !f2py threadsafe
   ! tube_average of the columns of the cell values q (ncv, nq)
   implicit none
   integer, intent(in) :: ncv, n, nq, cells(n), use(n)
@@ -181,6 +184,7 @@ end subroutine averages
 
 real(8) function radial_width(ncv, nfc, nvx, nlf, c, cvfcp, cvfc, fcvx, vxfs, &
                               fcht, fcqgam)
+  !f2py threadsafe
   ! the mean length times fcQgam of the faces of cell c between two
   ! different flux surfaces
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
@@ -206,6 +210,7 @@ end function radial_width
 subroutine scale_cells(ncv, nft, nfc, nvx, nlf, nsl, nz, nso, ncl, spec, &
                        closed, cvft, cvfcp, cvfc, fcvx, vxfs, fcht, fcqgam, &
                        width, dd, vv, chi, vw, out)
+  !f2py threadsafe
   ! The coefficients of the tubes given to their cells on closed
   ! surfaces, scaled by the radial width of the cell over that of the
   ! tube (squared for the diffusivities); spec: the column of each

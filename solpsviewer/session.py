@@ -1,8 +1,9 @@
-"""The SOLPS-ITER session of the GUI: which folders are run directories,
-and the runs opened in the session. A session starts with each source of
-setup.csh (or setup.ksh), which sets SOLPS_SESSION; every solpsviewer
-started from it shares one list of runs, kept in a file of the temporary
-folder. Without SOLPS_SESSION the list is that of the window only."""
+"""The SOLPS-ITER installation of the GUI: which folders are run
+directories, the runs opened with the installation ($SOLPSTOP), and the
+installation folder chosen in the window when SOLPSTOP is not set. Every
+solpsviewer started with the same installation shares one list of runs,
+kept in a file of the temporary folder; the folder chosen is kept beside
+it."""
 
 import getpass
 import os
@@ -66,38 +67,73 @@ def shown(path):
     return path
 
 
+def _folder():
+    """The folder of the files of the GUI in the temporary folder."""
+    return os.path.join(tempfile.gettempdir(),
+                        "solpsviewer-" + getpass.getuser())
+
+
+def _key(text):
+    return re.sub(r"[^\w.-]", "_", text)
+
+
+def _write(path, text):
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        part = "%s.%d" % (path, os.getpid())
+        with open(part, "w") as f:
+            f.write(text)
+        os.replace(part, path)
+    except OSError:
+        pass
+
+
+def remembered_solpstop():
+    """The SOLPS-ITER folder chosen in the window before, or ""."""
+    try:
+        with open(os.path.join(_folder(), "solpstop")) as f:
+            path = f.read().strip()
+    except OSError:
+        return ""
+    return path if is_solpstop(path) else ""
+
+
+def remember_solpstop(path):
+    _write(os.path.join(_folder(), "solpstop"), path + "\n")
+
+
+def is_solpstop(path):
+    """A SOLPS-ITER installation folder: setup.csh (or setup.ksh) in it."""
+    return bool(path) and any(os.path.isfile(os.path.join(path, f))
+                              for f in ("setup.csh", "setup.ksh"))
+
+
 class Recent:
-    """The runs opened in the session, newest first."""
+    """The runs opened with the SOLPS-ITER installation ($SOLPSTOP), newest
+    first. The list of a SOLPS-ITER session (SOLPS_SESSION) of earlier
+    versions is taken over once."""
 
     def __init__(self):
         self.mine = []
+        top = os.environ.get("SOLPSTOP", "")
+        self.path = os.path.join(_folder(), "runs-" + _key(
+            os.path.realpath(top) if top else "none"))
         sid = os.environ.get("SOLPS_SESSION", "")
-        self.path = None
-        if sid:
-            folder = os.path.join(tempfile.gettempdir(),
-                                  "solpsviewer-" + getpass.getuser())
-            self.path = os.path.join(
-                folder, "runs-" + re.sub(r"[^\w.-]", "_", sid))
-
-    def runs(self):
-        if self.path is not None:
+        if sid and not os.path.exists(self.path):
             try:
-                with open(self.path) as f:
-                    return [p.rstrip("\n") for p in f if p.strip()]
+                with open(os.path.join(_folder(), "runs-" + _key(sid))) as f:
+                    _write(self.path, f.read())
             except OSError:
                 pass
+
+    def runs(self):
+        try:
+            with open(self.path) as f:
+                return [p.rstrip("\n") for p in f if p.strip()]
+        except OSError:
+            pass
         return list(self.mine)
 
     def add(self, path):
         self.mine = [path] + [p for p in self.runs() if p != path]
-        if self.path is None:
-            return
-        try:
-            os.makedirs(os.path.dirname(self.path), mode=0o700,
-                        exist_ok=True)
-            part = "%s.%d" % (self.path, os.getpid())
-            with open(part, "w") as f:
-                f.write("".join(p + "\n" for p in self.mine))
-            os.replace(part, self.path)
-        except OSError:
-            pass
+        _write(self.path, "".join(p + "\n" for p in self.mine))

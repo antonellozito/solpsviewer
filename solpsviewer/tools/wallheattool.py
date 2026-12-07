@@ -81,8 +81,7 @@ class WallHeatTool:
             try:
                 self.settings = wallheat.Settings.read(self.files[1])
             except (OSError, ValueError, IndexError) as err:
-                self.tab.status.emit("Wall heat: no settings from b2plot "
-                                     "(%s)" % err)
+                self.tab.status.emit("Wall heat: no settings read (%s)" % err)
                 return
             self.section.options(self.settings.options)
             self.fill()

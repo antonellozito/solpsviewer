@@ -5,6 +5,7 @@
 
 subroutine adf15_emissivity(nb, kinds, ita, ida, teta, teda, pec, lot, &
                             wla, photon, n, ne, ni, ni1, nh, te, e, p)
+  !f2py threadsafe
   ! kinds: 1 excitation (at max(T, lowest table T)), 2 recombination,
   ! 3 charge exchange, the blocks in this order; densities in cm-3, T in
   ! eV; e: the coefficients weighted with the densities, p: the same

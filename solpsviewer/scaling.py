@@ -10,7 +10,7 @@ import weakref
 
 import numpy as np
 
-from . import theme
+from . import monitors, theme
 from .qt import QtCore, QtGui, QtWidgets, Qt
 
 SMALLEST = 0.6                      # of its first size, a window at least
@@ -36,9 +36,9 @@ def aspect_size(window, event, aspect):
         h = round(w / aspect)
     else:
         w = round(h * aspect)
-    screen = window.screen() or QtGui.QGuiApplication.primaryScreen()
-    if screen is not None:
-        room, frame = screen.availableGeometry(), window.frameGeometry()
+    room = monitors.area(window)
+    if room is not None:
+        frame = window.frameGeometry()
         k = min(1.0, (room.width() - frame.width() + window.width()) /
                 max(w, 1), (room.height() - frame.height() +
                             window.height()) / max(h, 1))

@@ -227,7 +227,7 @@ class Data3D(QtCore.QObject):
         if q is not self.comp_q and q is not self.ratio_q:
             return
         if data is None:            # the tracers without toroidal part
-            self.status.emit("3D view: b2plot returned no data for %s; "
+            self.status.emit("3D view: no data for %s; "
                              "no toroidal component" % q.name)
             if q is self.ratio_q:
                 self.ratio_q, self.ratio = None, False

@@ -6,6 +6,7 @@
 subroutine validity(ncv, ns, nft, ne, te, ti, na, rz2, rza, am, charged, &
                     vtha, lnn, ltt, b0, b3, cvft, closed, q, rmaj, fc, cst, &
                     nuab, rest)
+  !f2py threadsafe
   ! cgs units; species ns+1 the electrons. cst: 16 sqrt(pi), mp, gramm,
   ! me, e_cgs**4, erg, ev_cgs, cm, c_cgs, e_cgs, gauss. rest: nua,
   ! nustar, rhol, deltal, wb, deltaw, deltawn, deltawt, omega, deltab,
@@ -124,6 +125,7 @@ end subroutine validity
 
 subroutine ratios(ncv, ns, nft, mode, ti, te, am, tau, lnn, ltt, wb, om, &
                   cvft, closed, q, rmaj, fc, mp, me, out)
+  !f2py threadsafe
   ! mode 1: the normalized collisionality, 2: the ratio of radial to
   ! parallel dynamics, from the collision times tau (electrons last)
   implicit none
@@ -169,6 +171,7 @@ end subroutine ratios
 
 subroutine chang_hinton(ncv, ns, nft, nlc, ftcvp, ftcv, closed, x, b3, na, &
                         rz2, rza, ti, am, charged, fuel, lam, q, cst, out)
+  !f2py threadsafe
   ! per closed tube from the plasma at its cell of largest R; fuel: the
   ! main ion. cst: qe, mp, 12 pi**1.5 eps0**2, qe**4.
   use, intrinsic :: ieee_arithmetic, only: ieee_fma

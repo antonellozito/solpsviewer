@@ -6,6 +6,7 @@
 
 subroutine wall_normals(nb, na, r1, z1, r2, z2, ez, ea, et, iza, adds, &
                         ezo, eao, eto, nray, nnone)
+  !f2py threadsafe
   ! r1 z1 r2 z2: the elements; ez ea et: Z (0 for none), mass and
   ! temperature of their materials; iza(j), adds(:, j): Z, then mass,
   ! temperature and the ends R1 Z1 R2 Z2 (cm) of additional surface j;
@@ -79,6 +80,7 @@ end subroutine wall_normals
 
 
 subroutine wall_ray(x, y, ux, uy, ax, ay, bx, by, hit, t)
+  !f2py threadsafe
   ! hit: the ray (x, y) + t (ux, uy), t > 1e-6, meets the segment a-b
   implicit none
   real(8), intent(in) :: x, y, ux, uy, ax, ay, bx, by

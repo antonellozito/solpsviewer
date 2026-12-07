@@ -5,6 +5,7 @@
 ! The elements are shared out among the OpenMP threads.
 
 subroutine plate_steady_all(ne, nd, pm, x, q, t, ok, res, cap)
+  !f2py threadsafe
   ! t(:, e): the steady temperatures of element e under q(e); ok,
   ! cap: converged, was above the vaporisation temperature (1/0)
   implicit none
@@ -23,6 +24,7 @@ end subroutine plate_steady_all
 
 
 subroutine plate_transient_all(ne, nd, pm, x, q, dt, t0, t, err)
+  !f2py threadsafe
   ! t(:, e): the temperatures of element e after dt from t0(:, e);
   ! err 1: no convergence
   implicit none
@@ -43,6 +45,7 @@ end subroutine plate_transient_all
 
 
 real(8) function pl_teff(pm, t)
+  !f2py threadsafe
   implicit none
   real(8), intent(in) :: pm(25), t
   if (pm(16) /= 0d0) then
@@ -54,6 +57,7 @@ end function pl_teff
 
 
 real(8) function pl_kappa(pm, t, k0)
+  !f2py threadsafe
   ! conductivity (k0 0) or that across the depth (k0 5)
   implicit none
   real(8), intent(in) :: pm(25), t
@@ -66,6 +70,7 @@ end function pl_kappa
 
 
 real(8) function pl_cp(pm, t)
+  !f2py threadsafe
   implicit none
   real(8), intent(in) :: pm(25), t
   real(8) :: x, pl_teff
@@ -79,6 +84,7 @@ end function pl_cp
 
 
 real(8) function pl_qrad(pm, t)
+  !f2py threadsafe
   implicit none
   real(8), intent(in) :: pm(25), t
   real(8) :: tw
@@ -88,6 +94,7 @@ end function pl_qrad
 
 
 real(8) function pl_qevap(pm, t)
+  !f2py threadsafe
   implicit none
   real(8), intent(in) :: pm(25), t
   real(8) :: tv
@@ -100,6 +107,7 @@ end function pl_qevap
 
 
 real(8) function pl_enth(pm, a, b)
+  !f2py threadsafe
   ! enthalpy change from a to b: five-point Gauss
   implicit none
   real(8), intent(in) :: pm(25), a, b
@@ -121,6 +129,7 @@ end function pl_enth
 
 
 subroutine pl_widths(n, x, w)
+  !f2py threadsafe
   implicit none
   integer, intent(in) :: n
   real(8), intent(in) :: x(n)
@@ -135,6 +144,7 @@ end subroutine pl_widths
 
 
 subroutine pl_fluxes(n, x, pm, q, u, f)
+  !f2py threadsafe
   ! f(0:n): into the surface, between neighbours, out through the back
   implicit none
   integer, intent(in) :: n
@@ -155,6 +165,7 @@ end subroutine pl_fluxes
 
 
 subroutine pl_thomas(n, sub, dia, sup, r, du)
+  !f2py threadsafe
   implicit none
   integer, intent(in) :: n
   real(8), intent(in) :: sub(n), dia(n), sup(n), r(n)
@@ -175,6 +186,7 @@ end subroutine pl_thomas
 
 
 subroutine pl_jacobian(n, x, pm, q, u, rf, sg, sub, dia, sup)
+  !f2py threadsafe
   ! sub, dia, sup of d(sg (f(i-1) - f(i)))/du by differences, three
   ! colours of nodes, dia added to the given one
   implicit none
@@ -206,6 +218,7 @@ end subroutine pl_jacobian
 
 
 subroutine pl_steady(n, x, pm, q, u, ok, rnorm, cap)
+  !f2py threadsafe
   ! the steady state under q, from u if u(1) > 0, capped at the
   ! vaporisation temperature
   implicit none
@@ -290,6 +303,7 @@ end subroutine pl_steady
 
 
 subroutine pl_be(n, x, pm, q, u0, rv, u, ok)
+  !f2py threadsafe
   ! one implicit step from u0 (rv: rho V / h of the nodes)
   implicit none
   integer, intent(in) :: n
@@ -324,6 +338,7 @@ end subroutine pl_be
 
 
 subroutine pl_extrap(n, pm, u, u2, uf)
+  !f2py threadsafe
   ! u: the temperatures of the enthalpies 2 H(u2) - H(uf) from u, by
   ! Newton; u2 where that fails
   implicit none
@@ -351,6 +366,7 @@ end subroutine pl_extrap
 
 
 subroutine pl_transient(n, x, pm, q, dt, u, err)
+  !f2py threadsafe
   ! u after dt under q, capped at the vaporisation temperature; err 1:
   ! no convergence
   implicit none

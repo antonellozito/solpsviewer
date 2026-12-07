@@ -1,0 +1,9 @@
+# pip install <this folder> puts solpsviewer into that Python, with its
+# Fortran kernels built for it; pip install -e <this folder> runs this
+# clone. The build is solpsviewer/install.py (standard library only:
+# nothing is downloaded for it); the package metadata come from the
+# package itself (version, requirements.txt, README.md).
+[build-system]
+requires = []
+build-backend = "solpsviewer.install"
+backend-path = ["."]

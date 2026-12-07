@@ -6,6 +6,7 @@
 
 subroutine transport(ntu, nsl, nz, nmx, itmax, ncl, ic, z, m, t, den, ds, &
                      geo, fm, eparr, ev, dd, vv, chi, vw, hist, niter, ierr)
+  !f2py threadsafe
   ! Per tube u: charges z, temperatures t (keV), densities den (1e19
   ! m^-3), forces ds, geometry geo (bav, b2av, bi2a, rbt, bgradp,
   ! dpsidr, rnq, fc, gclass, r2i) and field harmonics fm; masses m (kg)
@@ -42,6 +43,7 @@ end subroutine transport
 
 subroutine neo_tube(nsl, nz, nmx, itmax, ncl, ic, z, m, t, den, dsf, g, fm, &
                     eparr, ev, ddn, vvn, chin, vwt, hist, niter, ierr)
+  !f2py threadsafe
   ! neodv and neochi of one tube: the diffusivities from unit forces,
   ! the pinches from the forces dsf of the plasma.
   use, intrinsic :: ieee_arithmetic, only: ieee_fma

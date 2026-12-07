@@ -109,7 +109,10 @@ class Plasma:
         self.state = CfFile(path)
         p = os.path.join(folder, "b2fplasma")
         self.plasma = CfFile(p) if os.path.isfile(p) else None
-        self.version = self.plasma.version if self.plasma else None
+        # without b2fplasma b2pl.exe keeps the default version and
+        # computes the sources from the state
+        self.version = self.plasma.version if self.plasma else \
+            "00.000.000"
         self._cache = {}
 
     def dims(self, label):

@@ -2,6 +2,7 @@
 ! versions, with the same results, are in solpsviewer/engine/movieframes.py.
 
 subroutine accumulate(n, ncol, s, s2, frame, sign, snew, s2new)
+  !f2py threadsafe
   ! A frame added to (sign 1) or removed from (sign -1) the running sums
   ! of the values and of their squares.
   implicit none
@@ -20,6 +21,7 @@ end subroutine accumulate
 
 
 subroutine add_frame(n, ncol, s, frame, snew)
+  !f2py threadsafe
   implicit none
   integer, intent(in) :: n, ncol
   real(8), intent(in) :: s(n, ncol), frame(n, ncol)
@@ -35,6 +37,7 @@ end subroutine add_frame
 
 
 subroutine finish(n, ncol, s, s2, nmean, std, mean)
+  !f2py threadsafe
   ! The mean s / nmean, or for std = 1 the standard deviation
   ! sqrt(max(0, s2 / nmean - mean^2)), the square subtracted in one
   ! rounding as b2pl.exe computes it.

@@ -5,6 +5,7 @@
 ! results, is solpsviewer/engine/splines.py.
 
 subroutine spline_setup(n, x, opt, h, q, d1, d2, d3)
+  !f2py threadsafe
   ! the knot quantities of the spline through the knots x
   implicit none
   integer, intent(in) :: n, opt
@@ -41,6 +42,7 @@ end subroutine spline_setup
 
 
 subroutine spline_slopes(n, q, d1, d2, d3, y, dy)
+  !f2py threadsafe
   ! the derivatives at the knots of the spline through y
   implicit none
   integer, intent(in) :: n
@@ -63,6 +65,7 @@ end subroutine spline_slopes
 
 
 real(8) function spline_eval(n, x, h, y, dy, xk)
+  !f2py threadsafe
   ! the spline at xk
   implicit none
   integer, intent(in) :: n
@@ -107,6 +110,7 @@ end function spline_eval
 
 
 subroutine spline_table2d(nt, nd, xt, xd, tab, opt, n, at, ad, out)
+  !f2py threadsafe
   ! the table tab(temperature, density) at (at, ad) of the cells: a
   ! spline in the first variable at each density, then in the second
   implicit none

@@ -72,7 +72,7 @@ class Flow:
     def deliver(self, q, data, source):
         tab = self.tab
         if data is None:
-            tab.status.emit("Stagnation surface: b2plot returned no ua")
+            tab.status.emit("Stagnation surface: no data for ua")
             return
         if (id(tab.run), source) != self.asked:
             return

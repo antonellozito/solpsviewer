@@ -1,78 +1,20 @@
-"""The SOLPS-ITER installation solpsviewer runs in ($SOLPSTOP): its Python
-tools (lib/python) loaded as the package solpspy for the b2plot data
-channel, the Python modules solpsviewer needs, and the b2plot commands made for it, which the b2pl.exe
-of the B2.5 build must have (checked on the catalogue b2pl.exe sends when a
-run opens, at no cost at the start).
+"""The Python modules solpsviewer needs (those of the SOLPS-ITER Python
+tools and those of requirements.txt) and the ones this interpreter lacks.
 
 Any Python 3 syntax (no f-strings, standard library only), so that an old
 interpreter still prints the messages.
 """
 
 import os
-import sys
-
-# The modules of $SOLPSTOP/lib/python that solpsviewer imports (the b2plot
-# data channel): a SOLPS-ITER installation without one of them is too old
-# for it
-SOLPSPY = ("requirements.py", os.path.join("b2plot", "backend.py"),
-           os.path.join("b2plot", "protocol.py"),
-           os.path.join("b2plot", "build.py"))
-
-# The b2plot commands and labels made for solpsviewer: a b2pl.exe without
-# one of them was built from an older B2.5. A command solpsviewer starts to
-# use goes here.
-NEEDED = ("guigeom", "guifield", "guiefld", "guivect", "guievect", "guiclv",
-          "guieclv", "guimvinf", "guiwfld", "mvframe", "mvframev", "mvfrstd",
-          "mvfrstep", "samju", "npec", "chmf", "ewsurf", "wradel", "wradsrc",
-          "wradreg", "wrad3d", "wthget", "wthset", "csaw")
 
 # The Python modules solpsviewer needs on top of those of the SOLPS-ITER
 # Python tools (environment.REQUIRED), one "name>=minimum"
-# per line (install_solpsviewer installs them with pip)
-MODULES = os.path.join(os.path.dirname(os.path.dirname(
-    os.path.realpath(__file__))), "requirements.txt")
-
-
-class Missing(ImportError):
-    """No SOLPS-ITER installation solpsviewer can run in."""
-
-
-def lib_python():
-    """$SOLPSTOP/lib/python, else Missing with the reason."""
-    top = os.environ.get("SOLPSTOP", "")
-    if not top:
-        raise Missing("SOLPSTOP is not set: source setup.csh (or setup.ksh) "
-                      "of the SOLPS-ITER installation first")
-    path = os.path.join(top, "lib", "python")
-    if not os.path.isfile(os.path.join(path, "__init__.py")):
-        raise Missing("SOLPSTOP=%s has no Python tools of SOLPS-ITER (no "
-                      "lib/python): not a SOLPS-ITER installation" % top)
-    old = [m for m in SOLPSPY if not os.path.isfile(os.path.join(path, m))]
-    if old:
-        raise Missing("the SOLPS-ITER installation SOLPSTOP=%s is too old "
-                      "for solpsviewer (lib/python has no %s): update it"
-                      % (top, ", ".join(old)))
-    return path
-
-
-def load():
-    """The Python tools of $SOLPSTOP/lib/python as the package solpspy
-    (not its modules as top-level modules), once."""
-    if "solpspy" in sys.modules:
-        return sys.modules["solpspy"]
-    path = lib_python()
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "solpspy", os.path.join(path, "__init__.py"),
-        submodule_search_locations=[path])
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["solpspy"] = module
-    try:
-        spec.loader.exec_module(module)
-    except BaseException:
-        del sys.modules["solpspy"]
-        raise
-    return module
+# per line (install_solpsviewer installs them with pip): requirements.txt
+# of the clone, or its copy inside the package installed by pip
+_HERE = os.path.dirname(os.path.realpath(__file__))
+MODULES = os.path.join(_HERE, "requirements.txt")
+if not os.path.isfile(MODULES):
+    MODULES = os.path.join(os.path.dirname(_HERE), "requirements.txt")
 
 
 def modules():
@@ -108,10 +50,3 @@ def missing_modules():
                          < environment._tuple(minimum)):
             out.append(name + (">=" + minimum if minimum else ""))
     return out
-
-
-def missing_commands(catalog):
-    """The NEEDED commands that the catalogue of b2pl.exe (the categories
-    of its CATALOG message) lacks."""
-    names = set(n.strip() for _, entries in catalog for n, _, _ in entries)
-    return [n for n in NEEDED if n not in names]

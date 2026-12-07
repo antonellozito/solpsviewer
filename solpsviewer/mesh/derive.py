@@ -30,25 +30,6 @@ def read_grid(folder):
     return geometry.read(folder)
 
 
-def unsupported(grid, b2mn):
-    """Why the grid is left to b2plot (a grid family no run has been
-    compared on yet), or '' when it is computed here."""
-    nreg = int(grid["cvReg"].max())
-    topo = grid["topology"]
-    if topo is not None:
-        if topo["topoID"] != 0 or topo["geometryID"] != 4:
-            return "grid topology %d, geometry %d not compared yet" % (
-                topo["topoID"], topo["geometryID"])
-        if len(topo["Opt"]):
-            return "grid with O-points not compared yet"
-        return ""
-    if nreg not in (2, 4, 8):
-        return "grid of %d regions not compared yet" % nreg
-    if b2mn.get_int("artificial_slab", 0) == 1:
-        return "slab grid with cuts not compared yet"
-    return ""
-
-
 class Mesh:
     """Sizes and arrays of b2fgmtry as attributes, and the derived ones."""
 

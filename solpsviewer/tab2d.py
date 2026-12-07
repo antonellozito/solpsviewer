@@ -1102,7 +1102,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
                           None)
                 if mq is not None:
                     self.request.emit(("eqdata", mq, (), None))
-            self.status.emit("Asking b2plot for the midplane cells\u2026")
+            self.status.emit("Asking for the midplane cells\u2026")
             return
         self.deliver(("main", q, ops, None), equilibrium.field(
             self.run, geo, q.name, ops))
@@ -1179,7 +1179,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         if role == "split":             # a part of the vector quantity
             self.split_data[(q.name, source)] = data
             if data is None:
-                self.status.emit("b2plot returned no data for %s. %s"
+                self.status.emit("No data for %s. %s"
                                  % (q.name, tail))
             if self.vector_wanted is not None and self._split_parts(
                     self._vector_args(), ask=False) is not None:
@@ -1193,7 +1193,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
                 self._species_menus()
                 self.redraw()
             elif data is None:
-                self.status.emit("b2plot returned no data for %s. %s"
+                self.status.emit("No data for %s. %s"
                                  % (q.name, tail))
             return
         if role == "wall":
@@ -1205,7 +1205,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
                 self._species_menus()
                 self.redraw()
             elif data is None:
-                self.status.emit("b2plot returned no data for %s. %s"
+                self.status.emit("No data for %s. %s"
                                  % (q.name, tail))
             return
         if role == "eqdata":           # midplane cells: the map again
@@ -1214,7 +1214,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
                 self._fetch()
             return
         if data is None:
-            self.status.emit("b2plot returned no data for %s. %s"
+            self.status.emit("No data for %s. %s"
                              % (q.name, tail))
             return
         if role == "species":
@@ -1229,7 +1229,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
             return
         warn = [x for x in lines if any(w in x.lower() for w in WARNINGS)]
         if warn and role != "prefetch":
-            self.status.emit("b2plot: " + warn[-1])
+            self.status.emit(warn[-1].strip())
         if role != "main":
             if (role, q) in self._overlays_needed() and \
                     source == self._source(q) and tuple(ops) == \

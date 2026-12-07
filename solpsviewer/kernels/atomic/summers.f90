@@ -4,6 +4,7 @@
 
 subroutine summers_lines(nt, nd, tab, dtev, ddens, n, at, ad, ne, na, pi, &
                          out)
+  !f2py threadsafe
   ! ne na 1e-6 10**coefficient / (4 pi) at log10 T = at, log10 n = ad
   implicit none
   integer, intent(in) :: nt, nd, n

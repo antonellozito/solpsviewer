@@ -6,6 +6,7 @@
 ! the same results. The elements are shared out among the OpenMP threads.
 
 real(8) function wy_a1t(i)
+  !f2py threadsafe
   ! projectile masses: H D T, He-3 He-4, then Z 3 to 92
   implicit none
   integer, intent(in) :: i
@@ -30,6 +31,7 @@ real(8) function wy_a1t(i)
 end function wy_a1t
 
 real(8) function wy_a2t(z)
+  !f2py threadsafe
   implicit none
   real(8), external :: wy_a1t
   integer, intent(in) :: z
@@ -43,6 +45,7 @@ real(8) function wy_a2t(z)
 end function wy_a2t
 
 real(8) function wy_pmax0(y)
+  !f2py threadsafe
   ! max(y, 0) as Python takes it (y unless 0 is larger)
   implicit none
   real(8), intent(in) :: y
@@ -51,6 +54,7 @@ real(8) function wy_pmax0(y)
 end function wy_pmax0
 
 real(8) function wy_stopping(x)
+  !f2py threadsafe
   implicit none
   real(8), intent(in) :: x
   real(8) :: s1, s2
@@ -60,6 +64,7 @@ real(8) function wy_stopping(x)
 end function wy_stopping
 
 real(8) function wy_physput(eo, zb, z1, z2, am1, am2, es, tgdns, theta, cst)
+  !f2py threadsafe
   ! the Bohdansky physical sputtering yield at eo (eV)
   implicit none
   real(8), external :: wy_pmax0, wy_stopping
@@ -124,6 +129,7 @@ real(8) function wy_physput(eo, zb, z1, z2, am1, am2, es, tgdns, theta, cst)
 end function wy_physput
 
 real(8) function wy_chmsput(eo, zb, z1, z2, am1, am2, tp, gamma, erel, cst)
+  !f2py threadsafe
   ! the Roth chemical sputtering yield of carbon at eo (eV)
   implicit none
   real(8), external :: wy_pmax0, wy_stopping
@@ -166,6 +172,7 @@ real(8) function wy_chmsput(eo, zb, z1, z2, am1, am2, tp, gamma, erel, cst)
 end function wy_chmsput
 
 real(8) function wy_ressput(eo, zb, z1, z2, am1, am2, tp, gamma, es, cst)
+  !f2py threadsafe
   ! the radiation enhanced sublimation yield of carbon at eo (eV)
   implicit none
   real(8), external :: wy_pmax0, wy_stopping
@@ -193,6 +200,7 @@ real(8) function wy_ressput(eo, zb, z1, z2, am1, am2, tp, gamma, es, cst)
 end function wy_ressput
 
 real(8) function wy_expint(x)
+  !f2py threadsafe
   implicit none
   real(8), intent(in) :: x
   real(8), parameter :: a(4) = (/ 0.2677737343d0, 8.6347608925d0, &
@@ -236,6 +244,7 @@ real(8) function wy_expint(x)
 end function wy_expint
 
 real(8) function wy_rangen(eps)
+  !f2py threadsafe
   implicit none
   real(8), external :: wy_expint
   real(8), intent(in) :: eps
@@ -246,6 +255,7 @@ real(8) function wy_rangen(eps)
 end function wy_rangen
 
 real(8) function wy_fneps(e, z1, a1, z2, a2)
+  !f2py threadsafe
   implicit none
   real(8), intent(in) :: e, z1, a1, z2, a2
   real(8) :: f
@@ -254,12 +264,14 @@ real(8) function wy_fneps(e, z1, a1, z2, a2)
 end function wy_fneps
 
 real(8) function wy_rne(r0, th, as1, as2)
+  !f2py threadsafe
   implicit none
   real(8), intent(in) :: r0, th, as1, as2
   wy_rne = r0 + (1d0 - r0) / (1d0 + as1 / tan(th)**(2d0 * as2))
 end function wy_rne
 
 subroutine wy_ito(energy, nz1, m1, iz, ok, a1, delta, z1, a2, sae, sbe, eps)
+  !f2py threadsafe
   ! the Ito parameters of the projectile (nz1, mass number m1) on a
   ! layer of the one element iz; ok false: no data for the projectile
   implicit none
@@ -360,6 +372,7 @@ subroutine wy_ito(energy, nz1, m1, iz, ok, a1, delta, z1, a2, sae, sbe, eps)
 end subroutine wy_ito
 
 real(8) function wy_heavy(z1, a1, a2, sa, sb, eps)
+  !f2py threadsafe
   implicit none
   real(8), intent(in) :: z1, a1, a2, sa, sb, eps
   real(8) :: red, fmu, num, d1, f3, d2, psi, skl
@@ -378,6 +391,7 @@ real(8) function wy_heavy(z1, a1, a2, sa, sb, eps)
 end function wy_heavy
 
 real(8) function wy_light(a1, a2, sa, sb, eps)
+  !f2py threadsafe
   implicit none
   real(8), intent(in) :: a1, a2, sa, sb, eps
   real(8) :: feps, r0
@@ -387,6 +401,7 @@ real(8) function wy_light(a1, a2, sa, sb, eps)
 end function wy_light
 
 real(8) function wy_rnion(energy, nz1, m1, iz, theta, pi)
+  !f2py threadsafe
   ! the Ito particle reflection coefficient at energy (eV); the literals
   ! f0285 and f0530 single precision as B2.5 writes them
   implicit none
@@ -420,6 +435,7 @@ real(8) function wy_rnion(energy, nz1, m1, iz, theta, pi)
 end function wy_rnion
 
 real(8) function wy_reion(energy, nz1, m1, iz, theta, pi)
+  !f2py threadsafe
   ! the Ito energy reflection coefficient at energy (eV)
   implicit none
   real(8), external :: wy_heavy, wy_light, wy_rne
@@ -446,6 +462,7 @@ real(8) function wy_reion(energy, nz1, m1, iz, theta, pi)
 end function wy_reion
 
 subroutine wy_search(n, e, te, ib, it)
+  !f2py threadsafe
   ! the nodes ib, it around te in e(1:n) (equal when te is a node)
   implicit none
   integer, intent(in) :: n
@@ -469,6 +486,7 @@ subroutine wy_search(n, e, te, ib, it)
 end subroutine wy_search
 
 real(8) function wy_inside(n, e, v, te)
+  !f2py threadsafe
   ! the table value at te strictly wy_inside the table
   implicit none
   integer, intent(in) :: n
@@ -486,6 +504,7 @@ end function wy_inside
 
 real(8) function wy_tsput(ln, oo, ntab, etab, vtab, te, ev, zb, z1, z2, &
                           am1, am2, es, rho, th, cst)
+  !f2py threadsafe
   ! the physical sputtering yield at te (J): table ln (-1 no data, 0 the
   ! formula) at offset oo, scaled with the formula outside it
   implicit none
@@ -517,6 +536,7 @@ real(8) function wy_tsput(ln, oo, ntab, etab, vtab, te, ev, zb, z1, z2, &
 end function wy_tsput
 
 real(8) function wy_form(x, particle, nz1, m1, iz, theta, pi)
+  !f2py threadsafe
   ! the Ito particle (or energy) reflection coefficient at x (eV)
   implicit none
   real(8), external :: wy_reion, wy_rnion
@@ -532,6 +552,7 @@ end function wy_form
 
 real(8) function wy_refl(ln, oo, ntab, etab, vtab, te, ev, particle, nz1, &
                       m1, iz, theta, pi)
+  !f2py threadsafe
   ! a reflection coefficient at te (J): table ln (-1 no data, 0 the
   ! formula) at offset oo, scaled with the formula outside it
   implicit none
@@ -562,6 +583,7 @@ subroutine wall_yields(n, ns, nu, nt, ntab, ez, itgv, ea, et, ei, zf, &
                        flux, zn, am, zamin, idx, es, rho, th, lt, ot, &
                        etab, vtab, erel, cst, sput, sput2, bsc, bse, &
                        chem, res)
+  !f2py threadsafe
   ! element ib: ez (Z of the material, 0 none), itgv (its target, from
   ! 1, 0 none), ea (mass), et (temperature, K); ei (eV), zf (charge),
   ! flux (m^-2 s^-1) of each species at it; zn am zamin idx (table
@@ -647,6 +669,7 @@ end subroutine wall_yields
 
 
 subroutine wall_depths(n, ns, nk, ntab, kz, ei, lt, ot, etab, vtab, d)
+  !f2py threadsafe
   ! the mean implantation depth (m) of each species in the material of
   ! each element: kz (material column, from 1, 0 none), ei (eV), lt(s, k)
   ! length of the range table (eV, Angstrom) of species s in material k,

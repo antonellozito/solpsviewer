@@ -2,21 +2,20 @@
 
 solpsviewer is the graphical interface of SOLPS-ITER runs: it shows the
 final state, the run movies, the time traces and the balances of a run,
-in 2D and 3D, without typing any b2plot command. For runs of SOLPS-ITER
-3.2 solpsviewer computes the grid, the plasma quantities, the EIRENE neutral
-fields, the frames of the run movies, the neoclassical quantities, the
-atomic data, the chord weights, the wall quantities and the wall heat from
-the run files itself; the other values (older 3.2 runs) come from the
-Fortran b2plot of the run's SOLPS-ITER installation (b2pl.exe). Runs of
-SOLPS-ITER 3.0 and 3.1, which b2pl.exe of 3.2 cannot open, are converted as B2.5
-converts them (b2us) and shown without b2pl.exe; the EIRENE neutrals of
-their run movies are shown on the B2.5 cells, averaged as B2.5 3.2 writes
-them.
+in 2D and 3D, without typing any b2plot command. solpsviewer computes the
+grid, the plasma quantities, the EIRENE neutral fields, the frames of the
+run movies, the neoclassical quantities, the atomic data, the chord
+weights, the wall quantities and the wall heat from the run files itself,
+as b2plot computes them; it needs neither B2.5 nor b2plot. Runs of
+SOLPS-ITER 3.0 and 3.1 are converted as B2.5 converts them (b2us); the
+EIRENE neutrals of their run movies are shown on the B2.5 cells, averaged as
+B2.5 3.2 writes them. The sources a b2fplasma older than 03.002.001 lacks,
+or all of them without b2fplasma, are computed from the state as b2plot
+computes them.
 
-solpsviewer is not a Python package of its own. It runs only inside a
-SOLPS-ITER installation, on the SOLPS-ITER Python, and imports the b2plot
-data channel of the Python tools of that installation
-(`$SOLPSTOP/lib/python`).
+solpsviewer is not a Python package of its own. It runs on the SOLPS-ITER
+Python; the SOLPS-ITER installation (`$SOLPSTOP`) gives the atomic data and
+the runs folder.
 
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -28,21 +27,17 @@ data channel of the Python tools of that installation
 
 ## Requirements
 
-- A SOLPS-ITER installation whose Python tools (`$SOLPSTOP/lib/python`)
-  have the data channel of b2plot (`b2plot/backend.py`,
-  `b2plot/protocol.py`, `b2plot/build.py`, `requirements.py`).
-- B2.5 built with the Python graphics of b2plot, the default. A build with
-  `USE_NCAR` has no Python graphics and solpsviewer cannot use it. The
-  build folder is the one b2plot uses,
-  `$SOLPSTOP/modules/B2.5/builds/couple_SOLPS-ITER.$HOST_NAME.$COMPILER`
-  (`standalone.…` with `-s`; `.openmp`, `.mpi`, `.ig` and `.debug` as set by
-  `SOLPS_OPENMP`, `SOLPS_MPI`, `USE_IMPGYRO` and `SOLPS_DEBUG` or `-d`). Its
-  stamp file `.graphics_python` tells which graphics were built.
+- A SOLPS-ITER installation for the atomic data (ADAS, AMJUEL) the runs
+  name, and its runs folder: `$SOLPSTOP`, else the folder chosen in the
+  window at the start (kept for later starts; `Cancel` goes on without).
 - Python 3.9 or newer with PySide6 (6.4 or newer), numpy (1.21) and
   matplotlib (3.8), as installed by `install_python` of SOLPS-ITER, and the
   modules of [`requirements.txt`](../requirements.txt): netCDF4 (1.6), vtk
   (9.3), pyvista (0.43), pyvistaqt (0.11) and QtPy (2.3), as installed by
   `install_solpsviewer`.
+- For the Fortran kernels (optional: without them the Python versions of
+  the same computations are used, slower): gfortran, or the Fortran
+  compiler `SOLPSVIEWER_FC` names, and a C compiler.
 - A display that Qt can use (`DISPLAY` on Linux).
 - For the `IMAS` tab only: an IMAS environment (`IMAS_VERSION` and
   `AL_VERSION`, as `install_imas` of SOLPS-ITER or an IMAS module sets them)
@@ -65,23 +60,25 @@ install_solpsviewer
 
 The script `$SOLPSTOP/scripts/install_solpsviewer` of SOLPS-ITER:
 
-1. stops if `USE_NCAR` is set: solpsviewer needs the Python graphics;
-2. takes the Python that solpsviewer will run with, the same one as the
-   Python graphics of b2plot: the local SOLPS-ITER-specific Python
-   installation of `install_python`
+1. takes the Python that solpsviewer will run with: the local
+   SOLPS-ITER-specific Python installation of `install_python`
    (`$SOLPSTOP/lib/$HOST_NAME.$COMPILER/python`) if there is one, else
    `$PYTHON`, else `python3`;
-3. clones this repository into `$SOLPSTOP/lib/$HOST_NAME.$COMPILER/solpsviewer`
+2. clones this repository into `$SOLPSTOP/lib/$HOST_NAME.$COMPILER/solpsviewer`
    over SSH (`git@github.com:antonellozito/solpsviewer.git`: an SSH key
    known to GitHub is needed), or brings an existing clone up to date
    (`git pull --ff-only`); `SOLPSVIEWER_URL` chooses another repository to
    clone;
-4. asks solpsviewer which modules that Python lacks
+3. asks solpsviewer which modules that Python lacks
    (`solpsviewer --missing-modules`): into the local SOLPS-ITER-specific
    Python installation it installs them with pip; another Python must
    have them already, else the script stops with a warning to run
    `install_python` first (which makes the local installation) and then
    `install_solpsviewer` again;
+4. builds the Fortran kernels for that Python (`solpsviewer
+   --build-kernels`, below), with gfortran (`SOLPSVIEWER_FC` names another;
+   the `FC` of the session is not used); without a compiler it warns and
+   solpsviewer uses their Python versions;
 5. puts `$SOLPSTOP/lib/$HOST_NAME.$COMPILER/solpsviewer/bin` in the PATH of
    every SOLPS-ITER session, in
    `$SOLPSTOP/SETUP/setup.csh.$HOST_NAME.$COMPILER.local`; close the
@@ -102,17 +99,51 @@ installs it with pip without its own dependencies, then its
 `requirements-reduced.txt`. AUG is the only device known so far.
 
 `install_solpsviewer` again updates solpsviewer and its modules (and the
-libraries of the devices given again). A B2.5
-build is not needed to install solpsviewer, only to use it: build B2.5 (with
-the Python graphics) before starting it.
+libraries of the devices given again). No B2.5 build is needed.
 
 Without the script, for development, any clone works: `bin/solpsviewer` of
-the clone, or `python <clone>/solpsviewer`, started in a SOLPS-ITER session.
+the clone, or `python <clone>/solpsviewer`, started in a SOLPS-ITER session
+(`solpsviewer --build-kernels` builds its kernels).
+
+### With pip
+
+Into any Python 3.9 or newer (a virtual environment, conda, a cluster
+module), from a clone of this repository:
+
+```
+python3 -m pip install <clone>
+```
+
+installs the package and the `solpsviewer` command into that Python, with
+the modules it needs, and builds the Fortran kernels for it. The build
+needs only the numpy of that Python and the compilers: nothing is
+downloaded for it, and without numpy or a compiler the package is
+installed without kernels (`solpsviewer --info` says so; `solpsviewer
+--build-kernels` builds them later). `python3 -m pip install -e <clone>`
+runs the clone itself, with the kernels built in it. Installed this way
+solpsviewer runs with the Python it was installed into.
+
+### The Fortran kernels
+
+The heavy loops (mesh, EIRENE fields, run movies, neoclassical
+quantities, atomic data, chords, wall quantities and wall heat) have
+Fortran versions in `solpsviewer/kernels`, with the same results as their
+Python versions. `solpsviewer --build-kernels` (or
+`python -m solpsviewer.kernels.build`) builds them for the Python it runs
+with, a serial and an OpenMP module per group, in a few seconds: numpy's
+f2py writes their Python interface, gfortran (`SOLPSVIEWER_FC`) and the C
+compiler of that Python (`SOLPSVIEWER_CC`) compile them;
+`SOLPSVIEWER_FFLAGS` and `SOLPSVIEWER_LDFLAGS` add flags. A kernel whose
+sources changed after its build (an update of the clone) is not used
+until it is built again; `solpsviewer --info` lists the groups that use
+their Python versions. `SOLPSVIEWER_NO_FORTRAN` set uses the Python
+versions throughout; `OMP_NUM_THREADS=1` the serial modules.
 
 ## Starting solpsviewer
 
 ```
-solpsviewer [-h] [-s] [-d [DEBUGGER]] [-r DIR] [-n] [--info] [--record FILE] [--exe EXE]
+solpsviewer [-h] [-r DIR] [--version] [--info] [--missing-modules]
+            [--build-kernels]
 ```
 
 Started in a run directory, solpsviewer opens on that run; started anywhere
@@ -121,68 +152,54 @@ else, the window opens empty and `Open run` chooses a run.
 | Option | |
 |---|---|
 | `-h` | the options |
-| `-s` | a stand-alone run (without EIRENE): b2pl.exe of the standalone build |
-| `-d [DEBUGGER]` | b2pl.exe run under DEBUGGER (default `$DBX`) |
 | `-r DIR` | the run directory (default the current folder) |
-| `-n` | dry run: the commands that would start b2pl.exe, nothing is run |
-| `--info` | the versions, the paths and the build that would be used |
-| `--record FILE` | the raw message stream of b2pl.exe saved in FILE |
-| `--exe EXE` | development: EXE run in the run directory instead of b2pl.exe of the build |
+| `--version` | the version of solpsviewer |
+| `--info` | the versions and paths: Python, modules, Fortran kernels, `SOLPSTOP` |
 | `--missing-modules` | the modules this Python lacks for solpsviewer, as pip specifications (used by `install_solpsviewer`) |
+| `--build-kernels` | builds the Fortran kernels for this Python (used by `install_solpsviewer`; again after an update of a clone) |
 
 ## Checks and messages
 
 At the start solpsviewer checks, in this order, and stops with a message
 naming what is missing:
 
-- `SOLPSTOP` set and pointing to a SOLPS-ITER installation whose
-  `lib/python` has what solpsviewer imports (else: update SOLPS-ITER);
-- the Python of the SOLPS-ITER session and its modules (the message of the
-  SOLPS-ITER Python tools, which points to `install_python`), and a display
-  for the windows;
-- `HOST_NAME`, `COMPILER` and `MAKE` set (`source setup.csh`),
-  `$SOLPSTOP/scripts/b2plot` present;
-- the B2.5 build: not built with NCAR Graphics (`USE_NCAR`), b2pl.exe built
-  and executable, the build made with the Python graphics;
+- the Python of the SOLPS-ITER session and its modules (the message
+  points to `install_python`), and a display for the windows;
 - the run directory of `-r`.
 
-These checks take no noticeable time. When a run opens, solpsviewer also
-checks that its b2pl.exe has the b2plot commands made for solpsviewer
-(`guigeom`, `guifield`, …, `wthget`, `wthset`, `csaw`), on the catalogue of
-commands that b2pl.exe sends anyway: a b2pl.exe built from an older B2.5 is
-reported with the commands it lacks (build B2.5 of a SOLPS-ITER version
-that goes with solpsviewer, then `Reload run`).
+These checks take no noticeable time. Without `SOLPSTOP` the window then
+asks for the SOLPS-ITER installation (above). A run whose grid cannot be
+read opens with a message and the reason in its details.
 
 The 3D view needs pyvista and pyvistaqt; without them the status line says
 so when `3D` is chosen (run `install_solpsviewer`).
 
 `solpsviewer --info` prints what would be used: Python and modules, the
-SOLPS-ITER installation and its Python tools, the wrapper, the build, its
-graphics and b2pl.exe.
+Fortran kernels and the SOLPS-ITER installation.
 
 ## How solpsviewer works
 
-- solpsviewer imports the Python tools of the SOLPS-ITER installation of
-  `$SOLPSTOP` (`lib/python`, loaded as the package `solpspy`) for the data
-  channel of b2plot and the checks of the B2.5 build. A clone of
-  solpsviewer therefore works with the SOLPS-ITER installation of the
-  session it is started in. The Qt setup, the labels of b2plot, the look
-  of the windows (the same as that of DivGeo and AMDS) and the checks of
-  the Python are its own modules (`qt.py`, `labels.py`, `theme.py`,
-  `scaling.py`, `environment.py`).
-- Each open run has one b2pl.exe, started through `$SOLPSTOP/scripts/b2plot`
-  as b2plot starts it (a running or stopped run through a scratch copy of
-  its last state). solpsviewer sends it b2plot commands and receives the
-  data as binary messages on a named pipe; b2pl.exe computes the values
-  that solpsviewer does not compute itself (above).
-- Each `source setup.csh` (or `setup.ksh`) starts a session (`SOLPS_SESSION`);
-  `Recent runs` lists the runs opened in it. Nothing else is saved.
+- solpsviewer imports nothing of SOLPS-ITER. The Qt setup, the labels of
+  b2plot, the look of the windows (the same as that of DivGeo and AMDS) and
+  the checks of the Python are its own modules (`qt.py`, `labels.py`,
+  `theme.py`, `scaling.py`, `environment.py`).
+- Each open run has its data engine (`local.py`) in a thread of its own: it
+  reads the run files (a running or stopped run through a folder of links
+  with its last state) and answers the requests of the window, written in
+  the command language of b2plot, with the values b2plot computes. The
+  heavy loops run in its Fortran kernels when they are built; the window
+  stays usable meanwhile.
+- `Recent runs` lists the runs opened with the SOLPS-ITER installation
+  (`$SOLPSTOP`), kept in a file of the temporary folder beside the
+  installation folder chosen in the window when `SOLPSTOP` is not set (the
+  list of a SOLPS-ITER session of earlier versions is taken over once).
+  Nothing else is saved.
 
 ## The GUI
 
 ### The window
 
-solpsviewer, started in a run directory, opens a window without any command input: everything is chosen with lists, buttons and toggles; there is no menu bar. Started in any other folder of the SOLPS-ITER environment, the window opens empty and `Open run` chooses a run directory (one with `b2mn.dat`, `b2fstate` or `b2fstati`). The run line shows the run directory (without `$SOLPSWORK`, by default `$SOLPSTOP/runs`), coupled or standalone, the numbers of cells and faces, the kind of grid and the number of EIRENE triangles (with `no EIRENE output (fort.46)` when `b2plot` found none, below), the plasma species by element, e.g. `D(0,+1), N(0,...,+7)`, and the EIRENE atom, molecule and test ion species (a long run directory is shortened in the middle; the whole line is its tool tip). At its right, `Open run`, `Recent runs` (all runs opened in the SOLPS-ITER session: each `source setup.csh` or `setup.ksh` starts one, which sets `SOLPS_SESSION`; sessions in other terminals keep their own lists) and `Reload run` (with all plot settings: the quantity, its options and the view of the 2D plot, the tab shown and, in `Run tracing`, the places, the chord and the quantity chosen in each subtab, drawn again from what the run has written since; also after a crash of `b2plot`), `Live update` (the run is reloaded each time its `b2fstate` changes; the time of the file read is shown next to it) and the theme. Under it is the one view of the window, the 2D plots. The window opens on the whole screen and keeps that aspect ratio (texts and the plot scale with it), as do its other windows; the theme is light or dark (in the dark one the plot colours are dimmed). Nothing is saved but the list of runs of the session (in the temporary folder): each start begins with nothing plotted, the default layers and no derived quantities. The view has four columns of fixed width: the quantity panel (28 % of the window, its tabs always at the top), the plot (50 %), the commands of the plot (5 %) and, after 1 % of space, the layers (16 %).
+solpsviewer, started in a run directory, opens a window without any command input: everything is chosen with lists, buttons and toggles; there is no menu bar. Started in any other folder of the SOLPS-ITER environment, the window opens empty and `Open run` chooses a run directory (one with `b2mn.dat`, `b2fstate` or `b2fstati`). The run line shows the run directory (without `$SOLPSWORK`, by default `$SOLPSTOP/runs`), coupled or standalone, the numbers of cells and faces, the kind of grid and the number of EIRENE triangles (with `no EIRENE output (fort.46)` when `b2plot` found none, below), the plasma species by element, e.g. `D(0,+1), N(0,...,+7)`, and the EIRENE atom, molecule and test ion species (a long run directory is shortened in the middle; the whole line is its tool tip). At its right, `Open run`, `Recent runs` (all runs opened in the SOLPS-ITER session: each `source setup.csh` or `setup.ksh` starts one, which sets `SOLPS_SESSION`; sessions in other terminals keep their own lists) and `Reload run` (with all plot settings: the quantity, its options and the view of the 2D plot, the tab shown and, in `Run tracing`, the places, the chord and the quantity chosen in each subtab, drawn again from what the run has written since; also after a crash of `b2plot`), `Live update` (the run is reloaded each time its `b2fstate` changes; the time of the file read is shown next to it) and the theme. Under it is the one view of the window, the 2D plots. The window opens on the whole screen (on one monitor when X11, e.g. through `ssh -Y`, shows all the monitors as one screen) and keeps that aspect ratio (texts and the plot scale with it), as do its other windows; the theme is light or dark (in the dark one the plot colours are dimmed). Nothing is saved but the list of runs of the session (in the temporary folder): each start begins with nothing plotted, the default layers and no derived quantities. The view has four columns of fixed width: the quantity panel (28 % of the window, its tabs always at the top), the plot (50 %), the commands of the plot (5 %) and, after 1 % of space, the layers (16 %).
 
 ### The quantity panel
 
@@ -335,14 +352,17 @@ Export:
 
 ### The data channel
 
-The GUI talks to `b2pl.exe` with the commands of the section *Data channel to the Python graphics* of the b2plot manual (SOLPS-ITER manual) and ends every request with **sync**.
+The GUI asks its data engine with the commands of the section *Data channel to the Python graphics* of the b2plot manual (SOLPS-ITER manual) and ends every request with **sync**; the engine answers them as b2plot does.
 
 ## For developers
 
 - Layout: `bin/solpsviewer` (the command: the Python of the session runs
-  the package folder), `solpsviewer/` (the package: `__main__.py` the start,
-  `launch.py` the command line and its checks, `solps.py` the link to the
-  SOLPS-ITER installation, `app.py` the main window, then the panels, plots,
+  the package folder), `pyproject.toml` (pip install: the build is
+  `solpsviewer/install.py`), `solpsviewer/` (the package: `__main__.py` the start,
+  `launch.py` the command line and its checks, `solps.py` the Python
+  modules needed, `app.py` the main window, `data.py` and `local.py` the
+  data client and engine (`engine/`, `files/`, `mesh/`, `kernels/`), then
+  the panels, plots,
   tools, balances, time data, output, `imasdata` (the IMAS tab and its
   reader process) and `devices.py` (the device of a run, for the AUG tab)),
   `requirements.txt` (the Python
@@ -350,9 +370,6 @@ The GUI talks to `b2pl.exe` with the commands of the section *Data channel to th
 - `qt.py`, `theme.py`, `scaling.py`, `labels.py` and `environment.py` are
   copies of modules of the SOLPS-ITER Python tools (`environment.py`: the
   checks of `requirements.py` that solpsviewer uses); Qt is imported only
-  through `qt.py`. The b2plot data channel is imported from `solpspy`
-  (`solpspy.b2plot`).
-- A b2plot command that solpsviewer starts to use goes into `solps.NEEDED`,
-  so that an older b2pl.exe is reported when a run opens.
+  through `qt.py`.
 - A new Python module goes into `requirements.txt`; `install_solpsviewer`
   installs it.

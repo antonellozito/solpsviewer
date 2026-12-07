@@ -35,8 +35,7 @@ SWITCHES = (("b2sigp_style", 2, 2), ("b2mn_tn_style", 0, 0),
 
 def old(r):
     """b2pl.exe computes the sources of this run again."""
-    v = r.plasma.version
-    return v is not None and v < VERSION
+    return r.plasma.version < VERSION
 
 
 def unsupported(r):
@@ -66,7 +65,8 @@ def _record(name):
         why = unsupported(r)
         if why:
             raise ValueError("%s of b2fplasma %s: %s" % (
-                name, r.plasma.version, why))
+                name, r.plasma.version if r.plasma.plasma is not None
+                else "(none)", why))
         key = "_stel" if name in STEL else "_sihs"
         d = r.__dict__.get(key)
         if d is None:

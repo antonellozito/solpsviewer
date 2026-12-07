@@ -1,20 +1,13 @@
-"""The local data engine and its place beside b2plot.
-
-SOLPSVIEWER_ENGINE chooses the source of the data: "b2plot" (b2pl.exe
-only), "mixed" (the default: the local engine answers what it can, b2pl.exe
-the rest) or "local" (no b2pl.exe; what the local engine cannot answer
-returns no data). The local engine serves runs with a 3.2 b2fgmtry and
-runs of 3.0 and 3.1 (a structured b2fgmtry and state, converted as b2us
-does: mesh.structured, files.structured_state), which b2pl.exe cannot
-open: for those "mixed" starts no b2pl.exe, as "local". Requests on the
-plasma state are answered here when the run has a b2fplasma of version
-03.002.001 or later, or is structured (older 3.2 ones lack sources
-b2pl.exe computes again). It answers with the decoded
-messages b2pl.exe would send (values in double precision), so the client
-(data.Run) reads both alike.
+"""The data engine of the GUI: it reads the files of a run and answers
+the requests of the client (data.Run) with the decoded messages b2plot
+answers them with (values in double precision). It serves runs with a
+3.2 b2fgmtry and runs of 3.0 and 3.1 (a structured b2fgmtry and state,
+converted as b2us does: mesh.structured, files.structured_state). The
+sources a b2fplasma older than 03.002.001 lacks, or all of them without
+b2fplasma (a run in progress), are computed from the state as b2pl.exe
+computes them (engine.recompute).
 """
 
-import collections
 import os
 import queue
 import re
@@ -34,25 +27,17 @@ from .files import movies
 from .files.find import find_file
 from .files.inputs import B2mn
 from .files.plasma import StateHeader
-from .mesh import derive, messages, structured, wall as wall_mod
+from .mesh import derive, messages, wall as wall_mod
 
-ENGINES = ("b2plot", "mixed", "local")
 INIT = "help\nguigeom\nguimvinf"
 MESH = (INIT, "guifgeom", "guitface")
-# the first b2fplasma version holding all the sources of the run
-PLASMA_VERSION = "03.002.001"
 # depths of the seven stacks of b2plot after a request (SYNC)
 CLEAN = (0, 0, 0, 0, 0, 0, 1)
 
 
-def engine_name():
-    name = os.environ.get("SOLPSVIEWER_ENGINE", "mixed").strip().lower()
-    return name if name in ENGINES else "mixed"
-
-
 def supported(folder):
-    """(True, "") when the local engine serves the run in folder, else
-    (False, why)."""
+    """(True, "") when the engine reads the grid of the run in folder,
+    else (False, why)."""
     rel = find_file(folder, "b2fgmtry")      # as cfopen finds it
     if rel is None:
         return False, "no b2fgmtry"
@@ -67,17 +52,18 @@ def supported(folder):
         return False, "b2fgmtry without a version"
     try:
         grid = derive.read_grid(folder)
-        why = derive.unsupported(grid, B2mn(folder))
     except (OSError, ValueError, geometry.GridError) as err:
         return False, "b2fgmtry not read: %s" % err
-    if why:
-        return False, why
     _GRIDS[os.path.realpath(folder)] = grid
     return True, ""
 
 
 # the grid read by supported(), used once by the engine of that folder
 _GRIDS = {}
+
+
+class RunError(RuntimeError):
+    """A run the engine cannot read (its grid)."""
 
 
 # ---------------------------------------------------------------- species
@@ -127,7 +113,7 @@ def run_label(b2mn_label):
 # ----------------------------------------------------------------- engine
 class LocalEngine:
     """The requests of the GUI the local engine answers, on the files of
-    the run in folder (where b2pl.exe would run)."""
+    the run in folder."""
 
     def __init__(self, folder):
         self.folder = folder
@@ -146,8 +132,8 @@ class LocalEngine:
             return True
         try:
             self._load()
-        except Exception:                       # noqa: BLE001 (b2pl.exe
-            return False                        # answers; init says why)
+        except Exception:                       # noqa: BLE001 (the init
+            return False                        # request says why)
         return self.run is not None and Machine(self.run).supported(body)
 
     def _load(self):
@@ -155,6 +141,9 @@ class LocalEngine:
             if self._loaded:
                 return
             f = self.folder
+            ok, why = supported(f)
+            if not ok:
+                raise RunError("cannot read the run in %s: %s" % (f, why))
             self.header = StateHeader(f)
             self.b2mn = B2mn(f)
             self.mesh = derive.load(f, _GRIDS.pop(os.path.realpath(f),
@@ -172,19 +161,13 @@ class LocalEngine:
             self._loaded = True
 
     def _plasma_run(self):
-        """The run of the requests on the plasma state, or None when
-        b2pl.exe answers them (no b2fplasma, or an older one of a 3.2
-        run)."""
+        """The run of the requests on the plasma state (b2fstate, and
+        b2fplasma when there is one)."""
         h = self.header
-        path = os.path.join(self.folder, "b2fplasma")
-        if not os.path.isfile(path):
-            return None
         species = [species_name(h.zn[i], h.zamin[i], h.zamax[i], h.am[i])
                    for i in range(h.ns)]
-        run = Run(self.folder, self.mesh, self.b2mn, h, species, self.label)
-        if run.plasma.version < PLASMA_VERSION and not self.mesh.structured:
-            return None
-        return run
+        return Run(self.folder, self.mesh, self.b2mn, h, species,
+                   self.label)
 
     def answer(self, body):
         """(messages, console lines) of a request."""
@@ -261,138 +244,62 @@ class LocalEngine:
             label=self.label, nsp=h.ns, species=species)
 
 
-# ---------------------------------------------------------------- backends
-class _Request:
-    def __init__(self, ident, owner, body):
-        self.ident, self.owner, self.body = ident, owner, body
-        self.events = []
-        self.synced = False
+# ----------------------------------------------------------------- backend
+class Backend:
+    """The data channel of data.Run: the requests answered one after the
+    other by the local engine in a worker thread; their events (console
+    lines, decoded messages, the SYNC that ends each) in the queue
+    events."""
 
-
-class MixedBackend:
-    """The interface of b2plot's Backend (start, stop, send, events,
-    rundir) over the local engine and, unless engine is "local", one
-    b2pl.exe for the requests the local engine does not answer. Events
-    go out in the order of the requests, as from one b2pl.exe."""
-
-    def __init__(self, inner, engine, rundir):
-        self.inner = inner                      # None: local only
+    def __init__(self, engine, rundir):
         self.engine = engine
         self.rundir = rundir
         self.events = queue.Queue()
-        self._lock = threading.Lock()
-        self._order = collections.deque()       # _Request in send order
         self._work = queue.Queue()
         self._worker = None
 
-    # -------------------------------------------------------- interface
     def start(self):
-        if self.inner is not None:
-            self.inner.start()
-            threading.Thread(target=self._pump, daemon=True).start()
         self._worker = threading.Thread(target=self._serve, daemon=True)
         self._worker.start()
 
     def stop(self, timeout=5.0):
         self._work.put(None)
-        if self.inner is not None:
-            self.inner.stop(timeout)
-        else:
-            self.events.put(("exit", 0))
+        self.events.put(("exit", 0))
 
     def send(self, text):
+        """A request: its lines, the last one "<id> sync"."""
         lines = text.rstrip("\n").split("\n")
         m = re.fullmatch(r"\s*(\d+)\s+sync\s*", lines[-1])
-        if m is None:                           # not a request: b2plot's
-            return self._to_b2plot(text)
-        ident = int(m.group(1))
-        body = "\n".join(lines[:-1]).strip()
-        local = self.engine.answers(body)
-        with self._lock:
-            req = _Request(ident, "local" if local or self.inner is None
-                           else "b2plot", body)
-            self._order.append(req)
-        if req.owner == "local":
-            self._work.put(req)
-            return True
-        return self._to_b2plot(text)
-
-    def close_input(self):
-        if self.inner is not None:
-            self.inner.close_input()
-
-    # ---------------------------------------------------------- inside
-    def _to_b2plot(self, text):
-        return self.inner.send(text) if self.inner is not None else True
+        if m is not None:
+            self._work.put((int(m.group(1)),
+                            "\n".join(lines[:-1]).strip()))
+        return True
 
     def _serve(self):
         while True:
-            req = self._work.get()
-            if req is None:
+            item = self._work.get()
+            if item is None:
                 return
+            ident, body = item
             try:
-                if self.engine.answers(req.body):
-                    msgs, console = self.engine.answer(req.body)
+                if self.engine.answers(body):
+                    msgs, console = self.engine.answer(body)
                 else:
                     msgs, console = [], [
-                        "solpsviewer: the local engine has no data for: "
-                        "%s\n" % req.body[:200]]
+                        "solpsviewer: no data for: %s\n" % body[:200]]
             except Exception as err:            # noqa: BLE001
                 msgs = []
-                console = ["solpsviewer: local engine error: %s\n" % err] + \
+                console = ["solpsviewer: error: %s\n" % err] + \
                     traceback.format_exc().splitlines(True)[-6:]
-            events = [("console", c) for c in console] + \
-                [("decoded", msg) for msg in msgs] + \
-                [("decoded", messages.message(3, id=req.ident,
-                                              depth=np.array(CLEAN),
-                                              toplabel="", top_nz=0))]
-            with self._lock:
-                req.events.extend(events)
-                req.synced = True
-                self._flush()
-
-    def _pump(self):
-        """Events of b2pl.exe: those of its requests kept in order, the
-        rest passed on; its RUNINFO dropped (the local engine sends it
-        with the init request)."""
-        from solpspy.b2plot import protocol
-        for event in self.inner.iter_events():
-            if event[0] == "message" and event[1] == 2:
-                continue
-            with self._lock:
-                req = next((r for r in self._order if r.owner == "b2plot"
-                            and not r.synced), None)
-                if req is None or event[0] in ("eof", "console_eof",
-                                               "exit", "error"):
-                    self.events.put(event)
-                    continue
-                req.events.append(event)
-                if event[0] == "message" and event[1] == 3 and                         protocol.decode(3, event[2]).id == req.ident:
-                    req.synced = True
-                self._flush()
-
-    def _flush(self):
-        """Pass on the events of the first requests (all of a request
-        before the next one's)."""
-        while self._order:
-            req = self._order[0]
-            for event in req.events:
-                self.events.put(event)
-            req.events = []
-            if not req.synced:
-                return
-            self._order.popleft()
+            for c in console:
+                self.events.put(("console", c))
+            for msg in msgs:
+                self.events.put(("decoded", msg))
+            self.events.put(("decoded", messages.message(
+                3, id=ident, depth=np.array(CLEAN), toplabel="",
+                top_nz=0)))
 
 
-def make_backend(cmd, folder, rundir, record=None):
-    """The backend of data.Run for the engine of SOLPSVIEWER_ENGINE."""
-    from solpspy.b2plot import backend
-    name = engine_name()
-    ok = name != "b2plot" and supported(folder)[0]
-    if not ok:
-        return backend.Backend(cmd, folder, record)
-    # b2pl.exe cannot open a structured run: the local engine alone
-    alone = name == "local" or structured.is_structured(folder)
-    inner = None if alone else backend.Backend(cmd, folder, record)
-    mixed = MixedBackend(inner, LocalEngine(folder), folder)
-    return mixed
+def make_backend(folder):
+    """The backend of data.Run on the files of folder."""
+    return Backend(LocalEngine(folder), folder)

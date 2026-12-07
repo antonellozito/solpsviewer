@@ -201,8 +201,7 @@ def build_fluxes(t, inventory, species, faces_ok, eirene):
     sp = {_key(s): k for k, s in enumerate(species)}
     tr = (inventory or {}).get("transport")
     if tr:
-        why = None if faces_ok else "the b2pl.exe of the run sends no " \
-            "face arrays (guiface): rebuild it (gmake b25eirene)"
+        why = None if faces_ok else "no face arrays of the run"
         root = tr["root"]
         base = ["model", tr["model"], "ggd", "T"]
         charges = [charge(s) for s in species]
@@ -347,8 +346,8 @@ def build_fluxes(t, inventory, species, faces_ok, eirene):
                                           n < len(species) else "none")))
                     continue
                 if not faces_ok:
-                    t.missing.append(("%s wall fluxes" % name, "the b2pl.exe "
-                                      "of the run sends no face arrays"))
+                    t.missing.append(("%s wall fluxes" % name,
+                                      "no face arrays of the run"))
                     continue
                 path = ["description_ggd", 0, "ggd", "T"]
                 for key, arr, text, unit, sub in (

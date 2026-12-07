@@ -5,6 +5,7 @@
 
 subroutine amjuel_rates(ncv, te, ne, qe, kind, cross, unit, creac, earrh, &
                         ranges, flags, fps, out)
+  !f2py threadsafe
   ! kind 1: fit in ln T (column 1 of creac, 0 for a cross-section),
   ! 2: fit in ln T and ln n ([power of ln T + 1, power of ln n + 2]),
   ! 0: none; unit /= 0: cm to m (cm2 with cross /= 0, else cm3);
@@ -61,6 +62,7 @@ end subroutine amjuel_rates
 
 
 real(8) function amjuel_single(d, tef, ranges, flags, fps)
+  !f2py threadsafe
   ! ln of the fit in ln T with its continuations
   implicit none
   real(8), intent(in) :: d(0:8), tef, ranges(4), fps(3, 4)
@@ -96,6 +98,7 @@ end function amjuel_single
 
 
 real(8) function amjuel_double(d, tef, def, t1, t2, n1, n2, flags, fps)
+  !f2py threadsafe
   ! ln of the fit in ln T and ln n with its continuations: at the
   ! temperature limits first, then at the density limits
   implicit none
@@ -154,6 +157,7 @@ end function amjuel_double
 
 
 real(8) function amjuel_extrap(flag, parm, at_limit, fp)
+  !f2py threadsafe
   ! ln of the continuation of kind flag at parm (ln of the parameter);
   ! at_limit: ln of the fit at the limit (see engine/amjuel.py _extrap)
   use, intrinsic :: ieee_arithmetic
@@ -180,6 +184,7 @@ end function amjuel_extrap
 
 
 real(8) function amjuel_linear(e1, e2, s01, s02, parm)
+  !f2py threadsafe
   ! ln of the continuation linear in ln of the parameter through the fit
   ! at the limit s01 and at s02
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
@@ -194,6 +199,7 @@ end function amjuel_linear
 
 
 real(8) function amjuel_poly(d, v)
+  !f2py threadsafe
   ! sum d(i) v**i
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
   implicit none
@@ -208,6 +214,7 @@ end function amjuel_poly
 
 
 real(8) function amjuel_horner(d, v)
+  !f2py threadsafe
   ! the same polynomial by Horner's rule
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
   implicit none
@@ -221,6 +228,7 @@ end function amjuel_horner
 
 
 real(8) function amjuel_poly2(d, a, b)
+  !f2py threadsafe
   ! sum d(i,j) a**i b**j in the order of the in-range fit
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
   implicit none
@@ -239,6 +247,7 @@ end function amjuel_poly2
 
 
 real(8) function amjuel_poly2b(d, a, b)
+  !f2py threadsafe
   ! the same in the order of the linear continuations
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
   implicit none
@@ -256,6 +265,7 @@ end function amjuel_poly2b
 
 
 real(8) function amjuel_powi(x, n)
+  !f2py threadsafe
   ! x**n by squaring and multiplying (as compiled code raises a real to
   ! an integer variable)
   implicit none

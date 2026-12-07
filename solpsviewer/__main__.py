@@ -1,7 +1,6 @@
 """Start of solpsviewer, run as python <this folder> OPTIONS (bin/solpsviewer
-does that): this folder loaded as the package solpsviewer, which loads the
-Python tools of the SOLPS-ITER installation ($SOLPSTOP/lib/python), then the
-command line (launch.main).
+does that): this folder loaded as the package solpsviewer, then the command
+line (launch.main).
 
 Any Python 3 syntax, so that an old interpreter still prints the messages.
 """
@@ -20,14 +19,7 @@ if not __package__:
         "solpsviewer", os.path.join(_here, "__init__.py"),
         submodule_search_locations=[_here])
     sys.modules["solpsviewer"] = importlib.util.module_from_spec(_spec)
-    try:
-        _spec.loader.exec_module(sys.modules["solpsviewer"])
-    except ImportError as _err:
-        _solps = sys.modules.get("solpsviewer.solps")
-        if _solps is None or not isinstance(_err, _solps.Missing):
-            raise
-        sys.stderr.write("solpsviewer: %s\n" % _err)
-        sys.exit(2)
+    _spec.loader.exec_module(sys.modules["solpsviewer"])
 
 from solpsviewer import launch  # noqa: E402
 

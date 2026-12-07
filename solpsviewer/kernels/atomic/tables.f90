@@ -5,6 +5,7 @@
 
 subroutine table_rates(ncv, nt, nd, tab, mode, dtev, ddens, te, ne, qe, &
                        coefficient, out)
+  !f2py threadsafe
   ! out: int2d at log10(te/qe) and log10(ne/1e6); with coefficient /= 0
   ! 10**(value-6) (cm3/s to m3/s)
   implicit none
@@ -29,6 +30,7 @@ end subroutine table_rates
 
 
 real(8) function int2d(nt, nd, tab, mode, temp, dens, rtemp, rdens)
+  !f2py threadsafe
   ! Bilinear in the table, linear outside; mode 1: the growth outside
   ! capped at 1.5 per table step beyond the edge, mode 2: the edge value.
   use, intrinsic :: ieee_arithmetic, only: ieee_fma
@@ -74,6 +76,7 @@ end function int2d
 
 
 integer function ipos(n, vals, val)
+  !f2py threadsafe
   ! 0 below the table, n+1 above it, else the lower index of the binary
   ! search (the index itself on an exact hit)
   implicit none

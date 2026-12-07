@@ -1,8 +1,8 @@
 #!/bin/sh
 # solpsviewer: the GUI of SOLPS-ITER runs (solpsviewer -h lists the options;
 # README.md and docs/manual.md of this repository). Runs the package of this
-# repository with the Python of the SOLPS-ITER session, which checks the
-# rest; SOLPSTOP as the b2plot of the SOLPS-ITER session takes it.
+# repository with the Python of the SOLPS-ITER session ($PYTHON), which
+# checks the rest; without SOLPSTOP the window asks for the installation.
 
 self=$0
 while [ -h "$self" ]; do
@@ -14,11 +14,7 @@ while [ -h "$self" ]; do
 done
 top=$(cd "$(dirname "$self")/.." && pwd -P)
 
-if [ -z "$SOLPSTOP" ]; then
-  echo "solpsviewer: SOLPSTOP is not set: source setup.csh (or setup.ksh) of the SOLPS-ITER installation first" >&2
-  exit 2
-fi
-if command -v determine_SOLPSTOP > /dev/null 2>&1; then
+if [ -n "$SOLPSTOP" ] && command -v determine_SOLPSTOP > /dev/null 2>&1; then
   SOLPSTOP=$(determine_SOLPSTOP)
   export SOLPSTOP
 fi

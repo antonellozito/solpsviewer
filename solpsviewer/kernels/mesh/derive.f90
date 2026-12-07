@@ -2,6 +2,7 @@
 ! versions, with the same results, are in solpsviewer/mesh/derive.py.
 
 subroutine flux_surfaces(nfs, nfc, nvx, nl, fsfcp, fsfc, fcvx, fcfs, vxfs)
+  !f2py threadsafe
   ! The flux surface of each face (the last surface listing it) and of
   ! each vertex (the first). Order matters: serial.
   implicit none
@@ -25,6 +26,7 @@ end subroutine flux_surfaces
 
 subroutine xpoint_candidates(nvx, nfc, ncv, nlf, nlc, vxfcp, vxfc, vxcvp, &
                              vxcv, fcfs, cvreg, isx, core)
+  !f2py threadsafe
   ! Vertices with at least four faces, exactly four of them on flux
   ! surfaces (isx), and whether one of their cells is in region 1.
   implicit none
@@ -53,6 +55,7 @@ end subroutine xpoint_candidates
 
 subroutine surface_ends(nfs, nfc, nvx, nl, nlf, ifs, fsfcp, fsfc, fcvx, &
                         vxfcp, vxfc, fcfs, ends, nends)
+  !f2py threadsafe
   ! The vertices of the faces of surface ifs that touch only one face of
   ! that surface, in face order (at most two per face).
   implicit none
@@ -80,6 +83,7 @@ end subroutine surface_ends
 
 
 subroutine face_chain(n, nfc, faces, fcvx, chain, ok)
+  !f2py threadsafe
   ! The faces ordered so that neighbours share a vertex: from the first
   ! face, each round adds the first unused face at the left end, then the
   ! one at the right end; ok = 0 when a round adds none. Serial by nature.
