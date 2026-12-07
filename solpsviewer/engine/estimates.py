@@ -6,7 +6,10 @@ wall along its normal), its surface temperature (that of the EIRENE
 surface) and the physical sputtering, reflection, chemical and
 radiation enhanced sputtering yields of the species at their incident
 energy; for every run the mean implantation depth of the species in
-the wall materials (TRIM ranges)."""
+the wall materials (TRIM ranges). The incident energy is that of
+engine.wall.model_values; the B2.5 neutrals of the EIRENE atoms take
+the yields and depths of each EIRENE stratum, weighted with its atom
+flux, where EIRENE has them (engine.impact)."""
 
 import os
 
@@ -19,6 +22,7 @@ from ..files.atomic import open_data
 from ..files.find import find_file
 from ..files.walldata import AREAS, _split
 from .atomic import element_codes
+from .impact import strata
 from .run import AVOGR, EV, PI
 from .sputter import Tables, chmsput, ressput
 from .texts import ELEMENTS
@@ -43,29 +47,25 @@ class Estimates:
         if r.b2mn.get_int("b2stbr_sput_dst", -1) < 0:
             self._eirene(r, w)
         self.depth = self._depths(r, w)
+        self.console.extend(strata(r, w.nbnd).console)
 
     def _eirene(self, r, w):
         """wall_yields_eirene."""
         out = self.console
         out.append(" Wall interaction estimated from the plasma of the "
                    "run (no B2.5 wall model), materials from EIRENE\n")
-        surf = efiles.surfaces(r.folder, EV, KBOLT)
-        if surf is None:
+        f = eirene_faces(r)
+        if f.std is None:
             out.append(" Wall interaction not estimated: no EIRENE input "
                        "in JSON form (eirene.input.json)\n")
             return
-        std, add = surf
+        out.extend(f.console)
+        std, add = f.std, f.add
         n = w.nbnd
-        fsurf = _face_surfaces(r, std, out)
         ez, ea, et = np.zeros(n, int), np.zeros(n), np.zeros(n)
         nown = 0
-        for ib in range(n):
-            k = fsurf.get(int(w.imapfc[ib]), 0)
-            if not 1 <= k <= len(std):
-                continue
-            s = std[k - 1]
-            if s.iliin <= 0 or s.z <= 0:
-                continue
+        for ib in np.flatnonzero(f.own > 0):
+            s = std[f.own[ib] - 1]
             ez[ib], ea[ib], et[ib] = s.z, s.a, s.t
             nown += 1
         adds = [(s.z, s.a, s.t, s.p) for s in add
@@ -93,45 +93,62 @@ class Estimates:
                   ) / (h1 + h2)[:, None]
         yields(r, tab, ez, ea, et, ei[:n], flux[:n], zf, erel, self.yields)
 
+        def stratum(e):
+            y = {k: np.zeros((n, len(r.zn))) for k in self.yields}
+            yields(r, tab, ez, ea, et, e, flux[:n], zf, erel, y)
+            return y
+        self.yields = strata(r, n).average(stratum, self.yields)
+
     def _depths(self, r, w):
         """wall_depths: the mean implantation depth (m) of each species
-        in the material of each element (none without one)."""
-        n, ns = w.nbnd, len(r.zn)
-        out = np.zeros((n, ns))
-        ei = model_values(r)["incident_energy"]
-        col = r.b2mn.get_int("b2stbr_sput_phys_col", 3)
-        codes = element_codes(r)
+        in the material of each element (none without one), of the B2.5
+        neutrals of the EIRENE atoms the mean over the strata."""
+        n = w.nbnd
+        ei = model_values(r)["incident_energy"][:n]
         tables = {}
-        k = kernels.load("wall")
-        if k is not None:
-            return _depths_kernel(k, r, self.ez, ei[:n], codes, col)
-        for ib in range(n):
-            iz = int(self.ez[ib])
-            if iz <= 0 or iz > len(ELEMENTS):
+        out = depths(r, self.ez, ei, tables)
+        return strata(r, n).average(
+            lambda e: depths(r, self.ez, e, tables), out)
+
+
+def depths(r, ez, ei, tables):
+    """The mean implantation depth (m) of each species at its incident
+    energy ei (n, ns) in the material ez of each element, the range
+    tables read kept in tables."""
+    n, ns = ei.shape
+    out = np.zeros((n, ns))
+    col = r.b2mn.get_int("b2stbr_sput_phys_col", 3)
+    codes = element_codes(r)
+    k = kernels.load("wall")
+    if k is not None:
+        return _depths_kernel(k, r, ez, ei, codes, col, tables)
+    for ib in range(n):
+        iz = int(ez[ib])
+        if iz <= 0 or iz > len(ELEMENTS):
+            continue
+        for s in range(ns):
+            e = ei[ib, s]
+            if e <= 0.0:
                 continue
-            for s in range(ns):
-                e = ei[ib, s]
-                if e <= 0.0:
-                    continue
-                key = (codes[s], iz)
-                if key not in tables:
-                    tables[key] = trim.ranges(
-                        r.folder, (codes[s] + ELEMENTS[iz - 1]).lower(), col)
-                t = tables[key]
-                if len(t) <= 0:
-                    continue
-                if e < t.energy[0]:
-                    d = 0.0
-                elif e >= t.energy[-1]:
-                    d = t.value[-1]
-                else:
-                    i = 0
-                    while t.energy[i + 1] <= e:
-                        i += 1
-                    f = (e - t.energy[i]) / (t.energy[i + 1] - t.energy[i])
-                    d = t.value[i] + f * (t.value[i + 1] - t.value[i])
-                out[ib, s] = out[ib, s] + 1.0 * d * 1.0e-10
-        return out
+            key = (codes[s], iz)
+            if key not in tables:
+                tables[key] = trim.ranges(
+                    r.folder, (codes[s] + ELEMENTS[iz - 1]).lower(), col)
+            t = tables[key]
+            if len(t) <= 0:
+                continue
+            if e < t.energy[0]:
+                d = 0.0
+            elif e >= t.energy[-1]:
+                d = t.value[-1]
+            else:
+                i = 0
+                while t.energy[i + 1] <= e:
+                    i += 1
+                f = (e - t.energy[i]) / (t.energy[i + 1] - t.energy[i])
+                d = t.value[i] + f * (t.value[i + 1] - t.value[i])
+            out[ib, s] = out[ib, s] + 1.0 * d * 1.0e-10
+    return out
 
 
 def yields(r, tab, ez, ea, et, ei, flux, zf, erel, y):
@@ -203,17 +220,17 @@ def _flat_tables(tab):
     return lt, ot, e, v
 
 
-def _depths_kernel(k, r, ez, ei, codes, col):
+def _depths_kernel(k, r, ez, ei, codes, col, read):
     """wall_depths with the kernel: the range tables of the materials
     and species met (energy above 0), read as the Python version reads
-    them."""
+    them (those read kept in read)."""
     n, ns = ei.shape
     mats = sorted({int(z) for z in ez if 0 < z <= len(ELEMENTS)})
     kz = np.array([mats.index(int(z)) + 1 if int(z) in mats else 0
                    for z in ez], np.int32)
     lt = np.zeros((ns, max(1, len(mats))), np.int32)
     ot = np.zeros_like(lt)
-    e, v, read = [0.0], [0.0], {}
+    e, v = [0.0], [0.0]
     for j, iz in enumerate(mats):
         on = ez == iz
         for s in range(ns):
@@ -230,6 +247,38 @@ def _depths_kernel(k, r, ez, ei, codes, col):
                 e += list(t.energy)
                 v += list(t.value)
     return k.wall_depths(kz, ei, lt, ot, e, v)
+
+
+class Faces:
+    """The EIRENE surfaces of run r: std, add (None without
+    eirene.input.json), own (nbnd,) the standard surface (from 1) on the
+    face of each B2.5 wall element when it has a material (ILIIN above
+    0, Z above 0), else 0; console, the lines of the reading."""
+
+    def __init__(self, r):
+        w = wall(r)
+        n = w.nbnd
+        self.std = self.add = None
+        self.own = np.zeros(n, int)
+        self.console = []
+        surf = efiles.surfaces(r.folder, EV, KBOLT)
+        if surf is None:
+            return
+        std, add = surf
+        self.std, self.add = std, add
+        fsurf = _face_surfaces(r, std, self.console)
+        for ib in range(n):
+            k = fsurf.get(int(w.imapfc[ib]), 0)
+            if 1 <= k <= len(std) and std[k - 1].iliin > 0 and \
+                    std[k - 1].z > 0:
+                self.own[ib] = k
+
+
+def eirene_faces(r):
+    """The Faces of run r, read once."""
+    if "_eirene_faces" not in r.__dict__:
+        r.__dict__["_eirene_faces"] = Faces(r)
+    return r.__dict__["_eirene_faces"]
 
 
 def _face_surfaces(r, std, out):

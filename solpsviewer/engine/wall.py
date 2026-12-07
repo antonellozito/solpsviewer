@@ -385,11 +385,16 @@ def phi_applied(r):
 
 def model_values(r):
     """{incident_energy (nbnd, ns), wall_flux (nbnd, ns), wall_heatflux
-    (nbnd,)} as b2plot sets them up: Ti and the charges on the face
-    (weighted with the cell-to-face distances), the potential of the
-    guard cell; the fluxes into the wall, negative values taken as 0."""
+    (nbnd,)}: Ti and the charges on the face (weighted with the
+    cell-to-face distances), the potential of the guard cell; the ions
+    at 2 Ti + Z e (phi_guard - phi_applied) (2 Ti the mean energy the
+    ions of a Maxwellian flux bring to the wall), the neutrals at Ti,
+    those of the EIRENE atoms at the mean energy of the atoms EIRENE has
+    hitting the element where it has them (engine.impact); the fluxes
+    into the wall, negative values taken as 0."""
     if "_wallmodel" in r.__dict__:
         return r.__dict__["_wallmodel"]
+    from .impact import atom_energies
     from .run import EV
     w = wall(r)
     me = r.mesh
@@ -403,8 +408,9 @@ def model_values(r):
     zaf = (r.rza[c1] * h2[:, None] + r.rza[c2] * h1[:, None]) / hs[:, None]
     tif = (r.ti[c1] * h2 + r.ti[c2] * h1) / hs
     phi = phi_applied(r)
-    ei = np.maximum(0.0, (tif / EV)[:, None] +
-                    (r.po[icv] - phi)[:, None] * zaf)
+    ti = np.where(np.asarray(r.zamin) != 0.0, 2.0, 1.0)
+    ei = atom_energies(r, np.maximum(0.0, (tif / EV)[:, None] * ti +
+                                     (r.po[icv] - phi)[:, None] * zaf))
     s = me.fcS[fc]
     fna = r.fna[fc, 0] + r.fna[fc, 1]
     flux = np.maximum(0.0, sg[:, None] * fna) / s[:, None]
