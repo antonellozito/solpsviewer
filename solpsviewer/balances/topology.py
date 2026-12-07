@@ -58,6 +58,8 @@ class Grid:
         self.nFt = len(self.tube_cells)
         self._tubes()
         self._xpoints()
+        if not np.ptp(self.psi):        # balance.nc without psi
+            self.psi = self._tube_order()
         self._regions()
 
     # -------------------------------------------------------------- tubes
@@ -124,6 +126,18 @@ class Grid:
             return list(self.ends[t][0 if k == 0 else 1])
         f = self.iface[t][k % n if self.closed[t] else k]
         return [] if f is None else [f]
+
+    def _tube_order(self):
+        """In place of psi at the vertices (balance.nc of B2.5 3.0 has
+        none, some runs zeros): the mean number of the flux tubes of the
+        cells at each vertex. The tubes are numbered outwards, the PFRs
+        with the core (as B2.5 numbers the rows of a classical grid), so
+        that it grows as psi does from the core."""
+        out = np.zeros(len(self.vx))
+        for v, cells in enumerate(self.vcells):
+            if cells:
+                out[v] = np.mean(self.cvFt[cells])
+        return out
 
     def tube_psi(self, t):
         cells = self.tube_cells[t]
