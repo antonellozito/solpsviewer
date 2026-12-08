@@ -351,6 +351,7 @@ class WallProfile(QtWidgets.QGroupBox):
         self.key = None
         self.asked = None               # the run asked for the areas
         self.tab, self.asked_parts, self.failed = None, set(), None
+        self.said = set()       # (run, quantity) left-out parts said
         self.elements, self.at = None, None     # (x, length, seg) shown
         c = self.view.canvas
         c.mpl_connect("motion_notify_event", self._moved)
@@ -529,31 +530,38 @@ class WallProfile(QtWidgets.QGroupBox):
                 tab.status.emit("Components by birth place need the "
                                 "balance.nc of the state (the strata)")
             return None
+        none = []                       # parts the run has no data of
         for name, text, fields, sign in wanted:
-            v = 0.0
+            v, got = 0.0, False
             for label in fields:
                 key = ("wfield", label, (), None)
                 d = run.cache.get(key)
                 if d is None:
-                    waiting = True
                     if any(r.key == key for r in run.pending):
-                        continue
-                    if (id(run), label) not in self.asked_parts:
+                        waiting = True
+                    elif (id(run), label) not in self.asked_parts:
                         self.asked_parts.add((id(run), label))
                         tab.request.emit(("tools", catalog.Quantity(
                             label, label, "", "wall"), (), None))
-                        continue
-                    if self.failed is not run:
-                        self.failed = run
-                        tab.status.emit("No wall label %s: the components "
-                                        "need a run with them" % label)
-                    return None
+                        waiting = True
+                    continue                # answered without data
+                got = True
                 v = v + np.asarray(wall_values(d, cols if len(
                     d.columns) == len(w.columns) else range(len(
                         d.columns))), float)[:len(total)]
-            if not waiting:
+            if got:
                 out.append((name, text, sign * np.asarray(v, float)))
-        return None if waiting else splits.wall_parts(total, out)
+            else:
+                none.append(name)
+        if waiting:
+            return None
+        if none and (id(run), q.name) not in self.said:
+            self.said.add((id(run), q.name))
+            tab.status.emit("%d of the %d parts of %s left out, no data for "
+                            "them in this run (%s)" % (
+                                len(none), len(wanted), q.name,
+                                " ".join(none)))
+        return splits.wall_parts(total, out)
 
     def show_profile(self, key, name, unit, values, seg, area, what,
                      places=(), colour="#d62728", parts=None, spans=()):

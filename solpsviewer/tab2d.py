@@ -286,6 +286,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.run, self.data, self.wanted, self.odata = run, None, None, {}
         self.vector_wanted = self.vector_data = None
         self.split_data, self.split_asked = {}, set()   # parts of a total
+        self.split_why = {}             # why a part has no data
         self.wall_wanted = self.wall_data = self.overlay_wanted = None
         for kind in ("vector", "wall", "overlay"):
             self.quantity.unselect_extra(kind)
@@ -819,7 +820,15 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         got = [(p, self.split_data[(p.name, source)]) for p in plist
                if self.split_data[(p.name, source)] is not None]
         parts = splits.combine(self, args[0], args[1].column, got)
-        if all(z for _, _, _, _, z in parts):
+        none = [p for p in plist if self.split_data[(p.name, source)]
+                is None]
+        if none:
+            self.status.emit("%d of the %d parts of %s left out, no data "
+                             "for them (%s, …): %s" % (
+                                 len(none), len(plist), q.name,
+                                 none[0].name, self.split_why.get(
+                                     (none[0].name, source), "")))
+        elif all(z for _, _, _, _, z in parts):
             self.status.emit("Every part of %s is zero in this run"
                              % q.name)
         self.quantity.split.set_parts(
@@ -1202,8 +1211,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         if role == "split":             # a part of the vector quantity
             self.split_data[(q.name, source)] = data
             if data is None:
-                self.status.emit("No data for %s. %s"
-                                 % (q.name, tail))
+                self.split_why[(q.name, source)] = tail
             if self.vector_wanted is not None and self._split_parts(
                     self._vector_args(), ask=False) is not None:
                 self._draw_vectors()

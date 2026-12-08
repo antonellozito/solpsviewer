@@ -136,6 +136,15 @@ class LocalEngine:
             return False                        # request says why)
         return self.run is not None and Machine(self.run).supported(body)
 
+    def refused(self, body):
+        """Why body is not answered: the reason of a data label of this
+        run, else the general line."""
+        why = Machine(self.run).refused(body) if self.run is not None \
+            else ""
+        if why and why != "unknown":
+            return why + "\n"
+        return "solpsviewer: no data for: %s\n" % body[:200]
+
     def _load(self):
         with self._lock:
             if self._loaded:
@@ -286,8 +295,7 @@ class Backend:
                 if self.engine.answers(body):
                     msgs, console = self.engine.answer(body)
                 else:
-                    msgs, console = [], [
-                        "solpsviewer: no data for: %s\n" % body[:200]]
+                    msgs, console = [], [self.engine.refused(body)]
             except Exception as err:            # noqa: BLE001
                 msgs = []
                 console = ["solpsviewer: error: %s\n" % err] + \

@@ -196,20 +196,27 @@ class Machine:
     def supported(self, text):
         """True when every word of text is known here (and every data
         label can be computed for this run)."""
+        return not self.refused(text)
+
+    def refused(self, text):
+        """Why text is not answered here: the reason a data label gives
+        for this run, "unknown" for a word not known here, "" if none."""
         labels = self.run.labels
         for kind, value in tokens(text):
             if kind != "w":
                 continue
             lab = labels.get(value)
             if lab is not None:
-                if lab.available(self.run):
-                    return False
+                why = lab.available(self.run)
+                if why:
+                    return why
             elif value not in OPS:
-                return False
-            elif getattr(OPS[value], "needs", None) and \
-                    OPS[value].needs(self.run):
-                return False
-        return True
+                return "unknown"
+            elif getattr(OPS[value], "needs", None):
+                why = OPS[value].needs(self.run)
+                if why:
+                    return why if isinstance(why, str) else "unknown"
+        return ""
 
     # ---------------------------------------------------------- stacks
     def push(self, values, texts):

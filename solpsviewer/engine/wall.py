@@ -352,8 +352,15 @@ def _flux_label(source, desc):
     return label(desc, texts, values)
 
 
+def _absent(source):
+    """The needs of a wall flux part: its record absent from the run."""
+    if callable(source):
+        return None
+    return lambda r: r.absent(source)
+
+
 for _n, _s, _d in _FLUXES:
-    wword(_n)(_flux_label(_s, _d))
+    wword(_n, needs=_absent(_s))(_flux_label(_s, _d))
 
 
 # ------------------------------------------------- the wall model values

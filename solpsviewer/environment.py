@@ -1,7 +1,8 @@
 """Interpreter and module check of solpsviewer (no fallbacks), the Python
 it runs with and the Qt libraries of its windows: the checks of the
 SOLPS-ITER Python tools (their module requirements), with the same
-messages, without the provision of Qt system libraries by install_python.
+messages; the Qt system libraries that the system lacks are provided by
+solpsviewer itself (qtlibs.py) instead of install_python.
 
 Runs on any Python 3 (no f-strings, standard library only), so that the
 error message is printed even by an old interpreter. The module list must
@@ -26,7 +27,8 @@ DISTRIBUTIONS = {"PySide6": ("PySide6_Essentials", "PySide6")}
 NAME = "b2plot"
 GRAPHICS_OF = "b2plot"
 NO_WINDOW = ""
-MANUAL = "chapter \"b2plot manual\", section \"Python graphics\""
+MANUAL = "the SOLPS-ITER manual, chapter \"b2plot manual\", section " \
+    "\"Python graphics\""
 
 # Settings of other Python, Qt and matplotlib installations that would
 # reach the Python graphics: removed for its Python, given back to the
@@ -49,8 +51,14 @@ _PROBE = ("from PySide6.QtWidgets import QApplication; "
           "print('SOLPS_QT_PLATFORM=' + a.platformName())")
 
 # Linux: system libraries for the Qt windows that the system lacks, put
-# there by install_python (provide_qt_libraries)
+# there by qtlibs.py at the start of solpsviewer (in SOLPS-ITER also by
+# install_python), the second when the Python cannot be written to
 QT_LIBS = os.path.join(sys.prefix, "qtlibs", "lib")
+USER_QT_LIBS = os.path.join(
+    os.environ.get("XDG_DATA_HOME") or os.path.join(
+        os.path.expanduser("~"), ".local", "share"),
+    "solpsviewer", "qtlibs", "lib")
+PROVIDED = "SOLPS_QT_PROVIDED"   # set once qtlibs.py has run
 
 
 def _tuple(version):
@@ -93,8 +101,8 @@ def _other_python_lib(folder):
 def _library_path(path):
     """LD_LIBRARY_PATH for the Python graphics on Linux: the libraries of
     PySide6 first, since LD_LIBRARY_PATH comes before the RUNPATH of its
-    wheel, then the system libraries of provide_qt_libraries, and without the
-    library folders of other Python installations."""
+    wheel, then the system libraries of qtlibs.py, and without the library
+    folders of other Python installations."""
     first = []
     try:
         import importlib.util
@@ -105,7 +113,7 @@ def _library_path(path):
                 first += [os.path.join(root, d) if d else root for d in subs]
     except Exception:
         pass
-    first = [d for d in first + [QT_LIBS] if os.path.isdir(d)]
+    first = [d for d in first + [QT_LIBS, USER_QT_LIBS] if os.path.isdir(d)]
     rest = [d for d in path.split(os.pathsep)
             if d and d not in first and not _other_python_lib(d)]
     return os.pathsep.join(first + rest)
@@ -153,6 +161,7 @@ def child_environment(**extra):
     env = dict(os.environ)
     saved = json.loads(env.pop(SAVED, "{}"))
     env.pop(STAGE, None)
+    env.pop(PROVIDED, None)
     for name, value in saved.items():
         if value is None:
             env.pop(name, None)
@@ -298,8 +307,9 @@ def fail(found, extra=()):
     v = sys.version_info
     need = ", ".join("%s >= %s" % r for r in REQUIRED + list(extra))
     lines = [
-        "%s: the Python of this SOLPS-ITER session cannot run the Python "
-        "graphics of %s." % (NAME, GRAPHICS_OF),
+        "%s: %s cannot run the Python graphics of %s."
+        % (NAME, "the Python of this SOLPS-ITER session" if local_python()
+           else "this Python", GRAPHICS_OF),
         "  Interpreter: %s (Python %d.%d.%d)" % (sys.executable, v[0], v[1],
                                                  v[2]),
         "  Missing or too old: " + "; ".join(found),
@@ -311,11 +321,18 @@ def fail(found, extra=()):
                                     os.environ.get("COMPILER", "")),
                          "python")
     if found and "cannot open windows" in found[0]:
-        lines += ["The windows need a display that Qt can use (DISPLAY on "
-                  "Linux) and the system",
-                  "  libraries listed above; on Linux run install_python "
-                  "again, it provides the",
-                  "  missing ones." + (" " + NO_WINDOW if NO_WINDOW else "")]
+        if "system libraries" in found[0]:
+            lines += ["The windows need a display that Qt can use (DISPLAY "
+                      "on Linux) and the system",
+                      "  libraries listed above, which could not be fetched "
+                      "from conda-forge (said",
+                      "  above): install them with the package manager of "
+                      "the system."]
+        else:
+            lines += ["The windows need a display that Qt can use (DISPLAY "
+                      "on Linux)."]
+        if NO_WINDOW:
+            lines.append("  " + NO_WINDOW)
     elif found and all(f.startswith("Qt for matplotlib") for f in found):
         lines += ["PySide6 is installed, but its Qt libraries cannot be "
                   "loaded: another Qt",
@@ -338,14 +355,41 @@ def fail(found, extra=()):
                   "SOLPS-ITER-specific Python installation?\"",
                   "  2. close the shell, open a new one and source setup.csh "
                   "again."]
-    lines.append("See the SOLPS-ITER manual, %s." % MANUAL)
+    lines.append("See %s." % MANUAL)
     sys.stderr.write("\n".join(lines) + "\n")
     sys.exit(2)
 
 
+def provide_qt_libraries(found):
+    """Linux, windows that Qt cannot open for lack of system libraries:
+    they are fetched once (qtlibs.py) and the program started again with
+    them in its library path; returns when that is not possible."""
+    env = os.environ
+    if not (found and "cannot open windows" in found[0]
+            and sys.platform.startswith("linux")) or env.get(PROVIDED):
+        return
+    missing = missing_qt_libraries()
+    if not missing:
+        return
+    env[PROVIDED] = "1"
+    from . import qtlibs
+    if not qtlibs.provide(missing):
+        return
+    path = env.get("LD_LIBRARY_PATH", "")
+    saved = _saved()
+    if "LD_LIBRARY_PATH" not in saved:
+        saved["LD_LIBRARY_PATH"] = path or None
+        env[SAVED] = json.dumps(saved)
+    env["LD_LIBRARY_PATH"] = _library_path(path)
+    env[STAGE] = "2"
+    os.execv(sys.executable, [sys.executable, "-I"] + sys.argv)
+
+
 def check(gui):
-    """Re-exec under $PYTHON if needed, then stop on any missing module."""
+    """Re-exec under $PYTHON if needed, provide missing Qt system libraries,
+    then stop on any missing module."""
     reexec_with_session_python()
     found = problems(gui)
+    provide_qt_libraries(found)
     if found:
         fail(found)

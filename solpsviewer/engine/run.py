@@ -64,13 +64,13 @@ class Run:
     def geo(self):
         return metric(self.mesh)
 
-    def need(self, name):
-        """StackError when the run has no record name (in neither file and
-        not computed here): said, where b2pl.exe takes it as zero."""
-        if name in state.QUANTITIES or self.plasma.has(name):
-            return None
-        from .stack import StackError
-        raise StackError(self.plasma.why_absent(name))
+    def absent(self, name):
+        """Why the run has no record name (in neither file and not
+        computed here), "" when it has: a label of it is then refused,
+        where b2pl.exe takes it as zero."""
+        if name in state.QUANTITIES:
+            return ""
+        return self.plasma.why_absent(name)
 
     def __getattr__(self, name):
         if name.startswith("_"):

@@ -11,7 +11,12 @@ SOLPS-ITER 3.0 and 3.1 are converted as B2.5 converts them (b2us); the
 EIRENE neutrals of their run movies are shown on the B2.5 cells, averaged as
 B2.5 3.2 writes them. The sources a b2fplasma older than 03.002.001 lacks,
 or all of them without b2fplasma, are computed from the state as b2plot
-computes them.
+computes them. The parts of the fluxes a b2fplasma does not have (those
+of 3.0 lack e.g. `fna_pll`, `fhe_cond`, `fhi_visq`) are not plotted:
+a plot, vector or wall quantity of one says `No data for` it, with `not in
+the b2fplasma of this run` and the version of the file, where b2plot plots
+zero; a vector split into physical components and the `Components` of a
+wall flux leave them out, a line saying how many and which.
 
 solpsviewer is not a Python package of its own. It runs on the SOLPS-ITER
 Python; the SOLPS-ITER installation (`$SOLPSTOP`) gives the atomic data and
@@ -38,7 +43,11 @@ the runs folder.
 - For the Fortran kernels (optional: without them the Python versions of
   the same computations are used, slower): gfortran, or the Fortran
   compiler `SOLPSVIEWER_FC` names, and a C compiler.
-- A display that Qt can use (`DISPLAY` on Linux).
+- A display that Qt can use (`DISPLAY` on Linux). The system libraries
+  its windows need on Linux and the system lacks (`libxcb-cursor.so.0`
+  since Qt 6.5, ...) solpsviewer fetches by itself at its first start,
+  prebuilt from conda-forge, into `qtlibs/lib` of its Python (else
+  `~/.local/share/solpsviewer/qtlibs/lib`), used by solpsviewer only.
 - For the `IMAS` tab only: an IMAS environment (`IMAS_VERSION` and
   `AL_VERSION`, as `install_imas` of SOLPS-ITER or an IMAS module sets them)
   and a Python with IMAS-Python (2 or later) and `imas_core`: the Python of
@@ -196,7 +205,9 @@ At the start solpsviewer checks, in this order, and stops with a message
 naming what is missing:
 
 - the Python of the SOLPS-ITER session and its modules (the message
-  points to `install_python`), and a display for the windows;
+  points to `install_python`), and a display for the windows (on Linux
+  missing system libraries of Qt are fetched first, above, and solpsviewer
+  starts again with them);
 - the run directory of `-r`.
 
 These checks take no noticeable time. Without `SOLPSTOP` the window then
