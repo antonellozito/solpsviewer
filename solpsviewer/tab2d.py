@@ -1442,6 +1442,9 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         if self.time_box.page() == IMAS:    # its comparison drawn alone
             self.imas.draw()
             return
+        if self.time_box.page() == AUG and self.device_host.field is not None:
+            self.device_host.draw_field()   # a field of its page, alone
+            return
         self._draw_wall()
         if self.wanted is None:     # the vector or the wall plot alone, both
             self._show_empty()
@@ -1606,7 +1609,9 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.canvas.setStyleSheet("background-color: %s;"
                                   % theme.figure_bg())
         self.plot.apply_theme()
-        if self.wanted is None:
+        field = self.time_box.page() == AUG and \
+            self.device_host.field is not None  # the field of its page
+        if self.wanted is None and not field:
             self._show_empty()
         else:
             self.redraw()

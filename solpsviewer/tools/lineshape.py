@@ -287,11 +287,12 @@ def gaunt_ff(z, hnu, te):
     return np.where(above, 1.0, np.where(below, born, val))
 
 
-def continua(lam, ne, te, ions, w):
+def continua(lam, ne, te, ions, w, each=False):
     """Bremsstrahlung and recombination (W m^-2 A^-1 over 4 pi: the
     emissivity integrated with the weights w along the sight) at the
     wavelengths lam (A); ions: {charge: densities (m^-3)} at the points
-    (ne, te in m^-3, eV)."""
+    (ne, te in m^-3, eV). each: those of every point (n, len(lam)) in
+    place of their sum, zero where w, ne or te give none."""
     keep = (w > 0) & np.isfinite(ne) & np.isfinite(te) & (te > 0)
     ne, te, w = ne[keep], te[keep], w[keep]
     ions = {z: np.nan_to_num(n[keep]) for z, n in ions.items() if z > 0}
@@ -299,12 +300,19 @@ def continua(lam, ne, te, ions, w):
     per_a = C / (lam * 1e-10) ** 2 * 1e-10              # per Hz -> per A
     base = FF * ne / np.sqrt(te)                        # (S,)
     boltz = np.exp(-hnu[None, :] / te[:, None])         # (S, G)
-    ff = np.zeros(len(lam))
+
+    def add(total, amp, kernel):        # amp (S,), kernel (S, G)
+        if each:
+            total += amp[:, None] * kernel
+        else:
+            total += amp @ kernel
+    shape = (len(ne), len(lam)) if each else len(lam)
+    ff = np.zeros(shape)
     for z, n in ions.items():
         if np.any(n > 0):
-            ff += (w * base * z * z * n) @ (gaunt_ff(
+            add(ff, w * base * z * z * n, gaunt_ff(
                 z, hnu[None, :], te[:, None]) * boltz)
-    fb = np.zeros(len(lam))
+    fb = np.zeros(shape)
     for z, n in ions.items():
         if not np.any(n > 0):
             continue
@@ -321,8 +329,12 @@ def continua(lam, ne, te, ions, w):
                 (chi - hnu[None, ok]) / te[:, None])
         tail = top + 0.5                                # the levels above
         tot += z * z * RY / (te[:, None] * tail ** 2) * boltz
-        fb += amp @ tot
-    return ff * per_a, fb * per_a
+        add(fb, amp, tot)
+    if not each:
+        return ff * per_a, fb * per_a
+    out = np.zeros((2, keep.size, len(lam)))
+    out[0, keep], out[1, keep] = ff * per_a, fb * per_a
+    return out[0], out[1]
 
 
 def edges(charges, lo, hi):
