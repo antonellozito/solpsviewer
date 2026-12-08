@@ -24,9 +24,9 @@ started anywhere else, the window opens empty and Open run chooses a run.
 solpsviewer reads the files of the run and computes every value itself."""
 
 EPILOG = """\
-Needs the Python modules installed by install_solpsviewer; SOLPSTOP (the
-SOLPS-ITER installation: atomic data, the runs folder) is asked for in the
-window when it is not set.
+Needs the Python modules installed by install_solpsviewer. Without
+SOLPSTOP (standalone) the SOLPS-ITER installation (atomic data) is the one
+each run opened lies in.
 See %s.""" % DOCS
 
 

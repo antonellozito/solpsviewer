@@ -6,10 +6,10 @@ drains its events in the GUI thread and hands finished requests to the
 view. There is no console and no command input. Outside a run directory
 the window opens empty (Open run). The window opens on the whole screen
 and keeps that aspect ratio; nothing is saved on the system but the list
-of runs opened with the SOLPS-ITER installation (session.Recent) and the
-installation folder chosen when SOLPSTOP is not set: every start begins
-from the same state. The logo (resources/logo.png) is
-the icon of the program.
+of runs opened with the SOLPS-ITER installation (session.Recent): every
+start begins from the same state. Without SOLPSTOP (standalone) the
+installation is the one each run opened lies in (session.follow_run).
+The logo (resources/logo.png) is the icon of the program.
 """
 
 import os
@@ -133,8 +133,9 @@ class MainWindow(QtWidgets.QMainWindow):
         for key, text, tip, slot in (
                 ("open", "Open run\u2026", "Open another run directory "
                  "(Ctrl+O)", self.choose_run),
-                ("recent", "Recent runs", "Runs opened with this "
-                 "SOLPS-ITER installation ($SOLPSTOP)", None),
+                ("recent", "Recent runs", "Runs opened before" + (
+                    " with this SOLPS-ITER installation ($SOLPSTOP)"
+                    if session.SESSION_SOLPSTOP else ""), None),
                 ("reload", "Reload run", "Read the run again, with the "
                  "plot settings (Ctrl+R)", self.reload)):
             b = QtWidgets.QPushButton(text)
@@ -488,35 +489,11 @@ class MainWindow(QtWidgets.QMainWindow):
         event.accept()
 
 
-def ask_solpstop():
-    """SOLPSTOP (the SOLPS-ITER installation: atomic data, the runs
-    folder) when it is not set: the folder chosen before, else one chosen
-    now (Cancel: none)."""
-    if os.environ.get("SOLPSTOP"):
-        return
-    path = session.remembered_solpstop()
-    while not path:
-        path = QtWidgets.QFileDialog.getExistingDirectory(
-            None, "SOLPS-ITER installation (SOLPSTOP is not set): atomic "
-            "data and runs; Cancel to go on without")
-        if not path:
-            return
-        if not session.is_solpstop(path):
-            QtWidgets.QMessageBox.warning(
-                None, "solpsviewer", "%s is no SOLPS-ITER installation (no "
-                "setup.csh or setup.ksh in it)." % path)
-            path = ""
-            continue
-        session.remember_solpstop(path)
-    os.environ["SOLPSTOP"] = path
-
-
 def main(args):
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(
         ["solpsviewer"])
     app.setApplicationName("solpsviewer")
     app.setWindowIcon(QtGui.QIcon(LOGO))        # the icon of the program
-    ask_solpstop()
     win = MainWindow(args)
     win.show()
     if session.is_run(args.rundir):

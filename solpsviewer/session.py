@@ -1,9 +1,8 @@
 """The SOLPS-ITER installation of the GUI: which folders are run
-directories, the runs opened with the installation ($SOLPSTOP), and the
-installation folder chosen in the window when SOLPSTOP is not set. Every
-solpsviewer started with the same installation shares one list of runs,
-kept in a file of the temporary folder; the folder chosen is kept beside
-it."""
+directories, the runs opened with the installation ($SOLPSTOP), and, in
+standalone use, the installation of each run opened. Every solpsviewer
+started with the same installation shares one list of runs, kept in a
+file of the temporary folder."""
 
 import getpass
 import os
@@ -88,20 +87,6 @@ def _write(path, text):
         pass
 
 
-def remembered_solpstop():
-    """The SOLPS-ITER folder chosen in the window before, or ""."""
-    try:
-        with open(os.path.join(_folder(), "solpstop")) as f:
-            path = f.read().strip()
-    except OSError:
-        return ""
-    return path if is_solpstop(path) else ""
-
-
-def remember_solpstop(path):
-    _write(os.path.join(_folder(), "solpstop"), path + "\n")
-
-
 # SOLPSTOP of a SOLPS-ITER session (solpsviewer installed in a SOLPS-ITER
 # tree), as it was when solpsviewer started; "" in standalone use
 SESSION_SOLPSTOP = os.environ.get("SOLPSTOP", "")
@@ -124,12 +109,15 @@ def follow_run(rundir):
     """In standalone use (no SOLPSTOP of a session) the data of a run
     (atomic data, ADAS, EIRENE databases) come from the SOLPS-ITER
     installation the run lies in, as B2.5 and EIRENE took them: SOLPSTOP
-    set to it; a run outside any keeps the SOLPSTOP chosen before."""
+    set to it; for a run outside any installation not set (its own folder
+    and the one above only)."""
     if SESSION_SOLPSTOP:
         return
     top = installation_of(rundir)
     if top:
         os.environ["SOLPSTOP"] = top
+    else:
+        os.environ.pop("SOLPSTOP", None)
 
 
 def is_solpstop(path):

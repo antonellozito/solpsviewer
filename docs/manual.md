@@ -33,8 +33,9 @@ the runs folder.
 ## Requirements
 
 - A SOLPS-ITER installation for the atomic data (ADAS, AMJUEL) the runs
-  name, and its runs folder: `$SOLPSTOP`, else the folder chosen in the
-  window at the start (kept for later starts; `Cancel` goes on without).
+  name, and its runs folder: `$SOLPSTOP`; without it (standalone) the
+  installation each run opened lies in (a folder above it with
+  `setup.csh`), nothing asked.
 - Python 3.9 or newer with PySide6 (6.4 or newer), numpy (1.21) and
   matplotlib (3.8), as installed by `install_python` of SOLPS-ITER, and the
   modules of [`requirements.txt`](../requirements.txt): netCDF4 (1.6), vtk
@@ -212,10 +213,10 @@ naming what is missing:
   starts again with them);
 - the run directory of `-r`.
 
-These checks take no noticeable time. Without `SOLPSTOP` the window then
-asks for the SOLPS-ITER installation (above); a run opened that lies inside a
-SOLPS-ITER installation (a folder above it with `setup.csh`) takes its atomic
-data (ADAS, AMJUEL, EIRENE databases) from that one instead. A run whose grid cannot be
+These checks take no noticeable time. Without `SOLPSTOP` nothing is asked:
+a run opened that lies inside a SOLPS-ITER installation (a folder above it
+with `setup.csh`) takes its atomic data (ADAS, AMJUEL, EIRENE databases)
+from that one, a run outside any from its own folder and the one above. A run whose grid cannot be
 read opens with a message and the reason in its details.
 
 The 3D view needs pyvista and pyvistaqt; without them the status line says
@@ -237,9 +238,9 @@ Fortran kernels and the SOLPS-ITER installation.
   heavy loops run in its Fortran kernels when they are built; the window
   stays usable meanwhile.
 - `Recent runs` lists the runs opened with the SOLPS-ITER installation
-  (`$SOLPSTOP`), kept in a file of the temporary folder beside the
-  installation folder chosen in the window when `SOLPSTOP` is not set (the
-  list of a SOLPS-ITER session of earlier versions is taken over once).
+  (`$SOLPSTOP`; standalone the runs opened before), kept in a file of the
+  temporary folder (the list of a SOLPS-ITER session of earlier versions is
+  taken over once).
   Nothing else is saved.
 
 ## The GUI
