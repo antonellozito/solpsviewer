@@ -277,6 +277,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self.stop_run()
         self.args.rundir = path
+        session.follow_run(path)
         kind, why = runstate.state(path)
         cwd = path
         if kind in ("running", "stopped"):   # b2fstati, no b2fplasma

@@ -168,7 +168,9 @@ naming what is missing:
 - the run directory of `-r`.
 
 These checks take no noticeable time. Without `SOLPSTOP` the window then
-asks for the SOLPS-ITER installation (above). A run whose grid cannot be
+asks for the SOLPS-ITER installation (above); a run opened that lies inside a
+SOLPS-ITER installation (a folder above it with `setup.csh`) takes its atomic
+data (ADAS, AMJUEL, EIRENE databases) from that one instead. A run whose grid cannot be
 read opens with a message and the reason in its details.
 
 The 3D view needs pyvista and pyvistaqt; without them the status line says

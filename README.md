@@ -15,7 +15,8 @@ It draws them with matplotlib, Qt and PyVista.
 It runs on the SOLPS-ITER Python, or on any Python it is installed into
 with pip; the SOLPS-ITER installation (`$SOLPSTOP`) gives the atomic data
 and the runs folder, and is asked for in the window when `SOLPSTOP` is not
-set.
+set; a run that lies inside a SOLPS-ITER installation then takes its atomic
+data from that one.
 
 ## Install
 

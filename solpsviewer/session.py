@@ -102,6 +102,36 @@ def remember_solpstop(path):
     _write(os.path.join(_folder(), "solpstop"), path + "\n")
 
 
+# SOLPSTOP of a SOLPS-ITER session (solpsviewer installed in a SOLPS-ITER
+# tree), as it was when solpsviewer started; "" in standalone use
+SESSION_SOLPSTOP = os.environ.get("SOLPSTOP", "")
+
+
+def installation_of(path):
+    """The SOLPS-ITER installation a run folder lies in (the first folder
+    above it with setup.csh or setup.ksh), or ""."""
+    path = os.path.abspath(path)
+    while True:
+        up = os.path.dirname(path)
+        if up == path:
+            return ""
+        path = up
+        if is_solpstop(path):
+            return path
+
+
+def follow_run(rundir):
+    """In standalone use (no SOLPSTOP of a session) the data of a run
+    (atomic data, ADAS, EIRENE databases) come from the SOLPS-ITER
+    installation the run lies in, as B2.5 and EIRENE took them: SOLPSTOP
+    set to it; a run outside any keeps the SOLPSTOP chosen before."""
+    if SESSION_SOLPSTOP:
+        return
+    top = installation_of(rundir)
+    if top:
+        os.environ["SOLPSTOP"] = top
+
+
 def is_solpstop(path):
     """A SOLPS-ITER installation folder: setup.csh (or setup.ksh) in it."""
     return bool(path) and any(os.path.isfile(os.path.join(path, f))
