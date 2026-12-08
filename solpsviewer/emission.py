@@ -34,6 +34,7 @@ import math
 import os
 import re
 
+from .files import eirene as eirene_input
 from .tools import cellfiles
 
 QE = "qe"
@@ -169,7 +170,7 @@ class RunEmission:
         self.te_line = te(math.exp(-2.30))      # emissivity.f: ln Te >= -2.3
         self.ne_fit = "min(max(ne, rtom(1e14)), rtom(1e22))"   # 1e8-1e16 cm^-3
         pm = (_json(r, "eirene_physics_model.input.json") or {}).get(
-            "PHYSICS_MODEL", {})
+            "PHYSICS_MODEL") or eirene_input.physics_model(r)
         ss = pm.get("SPECIES_SPEC", {})
         self.cards = Cards(ss.get("REACTIONS", {}).get(
             "ClassicReactionStrings", []))
@@ -309,6 +310,8 @@ class RunEmission:
         it = self._items
         if kind == "zsel":              # all, each element, each stage
             stages = it["zstages"]
+            if not stages:              # no adf15 lines (no file list of
+                return []               # SOLPSTOP, no file of a species)
             els = list(dict.fromkeys(el for el, _, _, _ in stages))
             return [ALL] + [("%s, all stages" % el, ("element", el))
                             for el in els] + [
