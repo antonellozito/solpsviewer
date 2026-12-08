@@ -322,6 +322,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.mode3d.set_device(run)     # its switch under View
         self._set_device_page(run)
         self._tab = self.time_box.source.currentIndex()
+        self.cell_readout.follow()      # after the tabs of the run
         self._tab_plot = {}             # tab -> the quantity plotted there
         self._page_plot, self._user_regions = {}, None
         self._page_sources = {}
@@ -522,6 +523,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         Balances: its volume), with the quantities of its source."""
         old, new = self._tab, self.time_box.source.currentIndex()
         self._tab = new
+        self.cell_readout.follow()      # only in Final state
         self.flow.follow()
         if old not in PAGES:
             self._tab_plot[old] = tuple(q.name if q else None for q in (

@@ -160,6 +160,19 @@ class CellReadout:
         self.data, self.asked, self.grid = {}, set(), None
         self.box.hide()
 
+    def usable(self):
+        """Only in the Final state tab (the data of the box)."""
+        tb = self.tab.time_box
+        return tb.source.currentIndex() == 0 and tb.final()
+
+    def follow(self):
+        """Its button grey outside the Final state tab, the box hidden."""
+        b = self.tab.commands.buttons.get("readout")
+        if b is not None:
+            b.setEnabled(self.usable())
+        if not self.usable():
+            self.box.hide()
+
     def set_on(self, on):
         self.on = bool(on)
         if not on:
@@ -205,7 +218,7 @@ class CellReadout:
         """The box for the cell under the event, beside the cursor; hidden
         off the cells."""
         tab = self.tab
-        if not self.on or tab.run is None or \
+        if not self.on or not self.usable() or tab.run is None or \
                 event.inaxes is not tab.plot.ax or event.xdata is None:
             self.box.hide()
             return
@@ -239,13 +252,9 @@ class CellReadout:
     # --------------------------------------------------------------- text
     def text(self, i):
         """The rich text of the box for cell i (0-based)."""
-        tab = self.tab
         grid = self._grid()
         rows = ["<b>B2.5 cell %d</b>%s" % (
             i + 1, " (guard cell)" if grid and i >= grid.inner else "")]
-        tb = tab.time_box
-        if not tb.final() or tb.movie() or tb.tracing():
-            return _blocks(rows + ["Final state only: choose Final state"])
         self._ask(self._face_name())
         core = []
         for name, sym in CORE:

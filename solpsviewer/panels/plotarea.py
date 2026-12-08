@@ -266,7 +266,7 @@ class PlotCommands(QtWidgets.QWidget):
             "the B2.5 cell under it n_e, T_e, T_i, the plasma quantity "
             "plotted with its gradients and decay lengths (poloidal, "
             "parallel, radial, as B2.5 computes them), the net outflow of "
-            "the flux plotted as vector quantity (final state only)",
+            "the flux plotted as vector quantity (in Final state only)",
             lambda on: tab.cell_readout.set_on(on), True)
         lay.addWidget(self.buttons["readout"])
         gap()
