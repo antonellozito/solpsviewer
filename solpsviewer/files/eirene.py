@@ -4,8 +4,9 @@ and fort.35 in the folder itself (ntread opens them by unit number; when
 one is missing there, or a link to nothing, as find_file finds it: a run
 copied from elsewhere keeps them in its baserun) and
 the fields of fort.46; the masses of the EIRENE species from its input
-fort.1. Those of a structured run (3.0, 3.1) come in the layout of 3.2
-(files.eirene_structured)."""
+fort.1, and its species and reaction cards for runs without
+eirene_physics_model.input.json. Those of a structured run (3.0, 3.1)
+come in the layout of 3.2 (files.eirene_structured)."""
 
 import json
 import math
@@ -220,6 +221,87 @@ def species_masses(folder):
         return _block4_masses(lines)
     except (ValueError, IndexError):
         return None
+
+
+# the species cards of input.dat as eirene_physics_model.input.json
+# names them: per kind its suffix; the card fields (I3 from column 12)
+# and those of each reaction (I6), with the energies under it (E12)
+CARD = ("NMASS", "NCHAR", "NPRT", "NCHRG", "ISRF", "ISRT", "NFOL", "NRC")
+REACTION = ("IREAC", "IBULK", "ISCD1", "ISCD2", "ISCDE", "IESTM", "IBGK")
+ENERGY = ("EELEC", "EBULK", "ESCD1", "ESCD2", "FREAC", "EDPOT")
+
+
+def physics_model(folder):
+    """The EIRENE species and reaction cards of a run without
+    eirene_physics_model.input.json (structured runs, 3.0 and 3.1), read
+    from block 4 (reactions, atoms, molecules, test ions) and 5a (bulk
+    ions) of input fort.1, else input.dat, in the layout of that file
+    ({"SPECIES_SPEC": ..., "BACKGROUND": ...}); {} without either or in
+    another format."""
+    rel = find_file(folder, "fort.1") or find_file(folder, "input.dat")
+    if rel is None:
+        return {}
+    with open(os.path.join(folder, rel), errors="replace") as f:
+        lines = [line.rstrip("\n") for line in f]
+    try:
+        return _physics_model(lines)
+    except (ValueError, IndexError):
+        return {}
+
+
+def _species(lines, k, kind):
+    """Species cards of one kind from line k (its count line): (cards as
+    the json gives them, line after them)."""
+    n = int(lines[k].split()[0])
+    k += 1
+    out = []
+    for _ in range(n):
+        card = lines[k].ljust(47)
+        sp = {"SPECIES": card[3:11]}
+        sp.update({name + kind: _i3(card, 12 + 3 * i)
+                   for i, name in enumerate(CARD)})
+        reactions = []
+        for j in range(sp["NRC" + kind]):
+            ints = lines[k + 1 + 2 * j].split()
+            reals = lines[k + 2 + 2 * j].split()
+            r = {name + kind: int(v) for name, v in zip(REACTION, ints)}
+            r.update({name + kind: float(v) for name, v in zip(ENERGY,
+                                                               reals)})
+            # the json: the energy of both secondaries in ESCD1
+            r["ESCD1" + kind] += r.pop("ESCD2" + kind, 0.0)
+            reactions.append(r)
+        sp["REACTIONS"] = reactions
+        out.append(sp)
+        k += 1 + 2 * len(reactions)
+    return out, k
+
+
+def _physics_model(lines):
+    starts = [i for i, line in enumerate(lines) if line.startswith("***")]
+    four = next(i for i in starts if lines[i][3:].strip().startswith("4"))
+    five = next(i for i in starts if lines[i][3:].strip().startswith("5"))
+    k = four + 1
+    while lines[k].startswith("*"):
+        k += 1
+    if "INCLUDE" in lines[k].upper():
+        return {}
+    k += 1                                       # NREACI
+    first = k
+    while not lines[k].startswith("*"):          # reaction cards
+        k += 1
+    spec = {"REACTIONS": {"ClassicReactionStrings": lines[first:k]}}
+    for name, kind in (("ATOMS", "A"), ("MOLECULES", "M"),
+                       ("TEST_IONS", "I")):
+        while lines[k].startswith("*"):
+            k += 1
+        spec[name] = {"SPECIES": _species(lines, k, kind)[0]}
+        k = _species(lines, k, kind)[1]
+    k = five + 1
+    while lines[k].startswith("*"):
+        k += 1
+    bulk = _species(lines, k, "P")[0]
+    return {"SPECIES_SPEC": spec,
+            "BACKGROUND": {"BULK_IONS": {"SPECIES": bulk}}}
 
 
 def _i3(line, a):
