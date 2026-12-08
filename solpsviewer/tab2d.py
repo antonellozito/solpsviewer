@@ -34,6 +34,7 @@ from .output.movie import MovieFrames
 from .tools import cellfiles, equilibrium, inspect, regions, splits
 from .tools.flow import Flow
 from .tools.control import Tools
+from .tools.wallpointer import WallPointer
 from .tools.wallprofile import AREA, WallProfile
 from .balances.picker import BalanceTool
 from .timedata import onplot
@@ -144,6 +145,8 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.wall_profile = WallProfile(self.settings)  # under all
         self.wall_profile.smooth_changed.connect(self._wall_smoothed)
         self.wall_profile.marks_changed.connect(self._wall_smoothed)
+        self.wall_pointer = WallPointer(self)   # the wall under the mouse
+        self.wall_profile.pointed.connect(self.wall_pointer.point)
         self.wall_profile.hide()
         self.quantity.main_part.layout().addWidget(self.wall_profile)
         self.quantity.chords_button.toggled.connect(

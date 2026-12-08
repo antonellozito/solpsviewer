@@ -36,6 +36,8 @@ SEP_OFFSET = np.radians(0.07)           # separatrices over flux surfaces
 FLUX_WIDTH, SEP_WIDTH = 1.85, 3.0       # their widths (pixels)
 RING_PX = 1.5                   # X-, O-point rings: pixels per point
 MARK_SIZE = 0.006               # wall marks: half diamond (machine sizes)
+POINTER = 0.06                  # arrow at the wall under the mouse on
+#                                 the wall profile (machine sizes)
 
 
 def line_width(lay, key):
@@ -471,6 +473,39 @@ class Scene3D:
                 self.add("w:markedge%d_%d" % (k, j), meshes.polylines(
                     [np.vstack((corners, corners[:1]))]), "Wall quantity",
                     1.0, color=s.background[:3], line_width=1.5)
+
+    def pointer(self, place):
+        """The place of the wall under the mouse on the wall profile
+        ((point, inward unit normal) in R, Z, or None): an arrow inside the
+        wall pointing at it, normal to it, on each cut plane shown, over
+        what is there."""
+        self.remove_part("w:pointer")
+        if place is None or self.snap is None or self.sector is None:
+            return
+        p, n = (np.asarray(v, float) for v in place)
+        length = POINTER * self.snap.size
+        t = np.array((-n[1], n[0]))
+        base = p + 0.4 * length * n
+        tail = p + length * n
+        head = [p, base + 0.2 * length * t, base - 0.2 * length * t]
+        shaft = [base + 0.06 * length * t, tail + 0.06 * length * t,
+                 tail - 0.06 * length * t, base - 0.06 * length * t]
+        outline = [p, head[1], shaft[0], shaft[1], shaft[2], shaft[3],
+                   head[2], p]
+        p0, p1 = self.sector
+        for j, phi in enumerate(self._planes(p0, p1, 2.0 * LINE_OFFSET)):
+            corners = revolve.on_plane(head + shaft, phi)
+            a = self.add("w:pointer%d" % j, pv.PolyData(
+                corners, faces=[3, 0, 1, 2, 4, 3, 4, 5, 6]), "Wall quantity",
+                1.0, color=self.text, lighting=False)
+            if a is not None:
+                _offset(a, -10.0, -100.0)
+            a = self.add("w:pointeredge%d" % j, meshes.polylines(
+                [np.asarray(revolve.on_plane(outline, phi))]),
+                "Wall quantity", 1.0, color=self.snap.background[:3],
+                line_width=1.5)
+            if a is not None:
+                _offset(a, -10.0, -100.0)
 
     def _chords(self, s, p0, p1):
         """The chords: straight lines between their ends (an end on a cut

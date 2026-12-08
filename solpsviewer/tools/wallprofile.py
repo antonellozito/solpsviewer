@@ -326,6 +326,8 @@ class WallProfile(QtWidgets.QGroupBox):
 
     smooth_changed = Signal()
     marks_changed = Signal()            # the colour of a mark chosen
+    pointed = Signal(object)            # (element, fraction along it) of
+    #                                     the wall under the mouse, or None
 
     def __init__(self, settings, parent=None):
         super().__init__("Wall profile", parent)
@@ -349,6 +351,11 @@ class WallProfile(QtWidgets.QGroupBox):
         self.key = None
         self.asked = None               # the run asked for the areas
         self.tab, self.asked_parts, self.failed = None, set(), None
+        self.elements, self.at = None, None     # (x, length, seg) shown
+        c = self.view.canvas
+        c.mpl_connect("motion_notify_event", self._moved)
+        c.mpl_connect("axes_leave_event", lambda *_: self._point(None))
+        c.mpl_connect("figure_leave_event", lambda *_: self._point(None))
         self.split = QtWidgets.QCheckBox("Components")
         self.tip = ("The quantity as its parts stacked along the "
                               "B2.5 wall, positive ones upwards and "
@@ -412,6 +419,7 @@ class WallProfile(QtWidgets.QGroupBox):
         show = show and area is not None and len(area) > 0
         self.setVisible(bool(show))
         if not show:
+            self._point(None)           # no arrow on the wall
             return
         cols = tab._wall_pair()[1].columns
         unit = labels.any_to_plain(split_unit(q.description)[1] or
@@ -564,6 +572,8 @@ class WallProfile(QtWidgets.QGroupBox):
         seg = np.asarray(seg, float)[:n]
         area = np.asarray(area, float)[:n]
         x, gaps = along(seg)
+        self.elements = (x, np.hypot(seg[:, 2] - seg[:, 0],
+                                     seg[:, 3] - seg[:, 1]), seg)
         ok = np.isfinite(v) & np.isfinite(area)
         total = float(np.sum(v[ok] * area[ok]))
         a = float(np.sum(area[ok]))
@@ -648,5 +658,27 @@ class WallProfile(QtWidgets.QGroupBox):
             len(r) > 5 and r[5] is not None and r[5].isChecked()
             for r in rows)
 
+    def _moved(self, event):
+        """The wall element and the place on it at the distance along the
+        wall under the mouse on the profile."""
+        if self.elements is None or event.inaxes is not self.view.ax or \
+                event.xdata is None or not len(self.elements[0]):
+            self._point(None)
+            return
+        x, length, _ = self.elements
+        start = x - 0.5 * length
+        k = int(np.clip(np.searchsorted(start, event.xdata) - 1, 0,
+                        len(x) - 1))
+        t = float(np.clip((event.xdata - start[k]) / max(length[k], 1e-300),
+                          0.0, 1.0))
+        self._point((k, t))
+
+    def _point(self, at):
+        if at != self.at:
+            self.at = at
+            self.pointed.emit(at)
+
     def clear(self):
         self.key = None
+        self.elements = None
+        self._point(None)

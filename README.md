@@ -45,6 +45,37 @@ Fortran kernels built for that Python (gfortran or `SOLPSVIEWER_FC`; nothing
 is downloaded for the build). `pip install -e <clone>` runs the clone
 itself.
 
+### The Fortran kernels in such an installation
+
+The kernels are optional: without them solpsviewer uses the Python
+versions of the same computations (same results, slower). To build them
+the Python solpsviewer runs with needs:
+
+- numpy (its `numpy.f2py` writes the Python interface of the kernels);
+- a Fortran compiler: `gfortran` on the PATH (any version; one older than
+  13 is fine), or the one `SOLPSVIEWER_FC` names. On macOS e.g.
+  `brew install gcc`, in a conda environment `conda install -c conda-forge
+  gfortran`, on a cluster the module of a GCC;
+- a C compiler: the one the Python was built with, else `cc`
+  (`SOLPSVIEWER_CC` names another). On macOS the Xcode command line tools
+  (`xcode-select --install`), on Linux gcc.
+
+The compiler must make code for the machine of the Python (an x86_64
+gfortran is refused for an arm64 Python). pip builds the kernels while it
+installs, but says nothing about it, and skips them when numpy was not
+installed yet. Build them, or build them again (after an update of the
+clone, or with another compiler), with the Python solpsviewer runs with:
+
+```
+python3 -m solpsviewer --build-kernels
+```
+
+It prints each module built (a serial and an OpenMP one per group, into
+`solpsviewer/kernels/bin/<python-platform>`) or the compiler error of one
+that failed. `SOLPSVIEWER_FFLAGS` and `SOLPSVIEWER_LDFLAGS` add flags.
+`solpsviewer --info` shows which kernels are used; a kernel older than its
+sources is not used until it is built again.
+
 ## Run
 
 ```
