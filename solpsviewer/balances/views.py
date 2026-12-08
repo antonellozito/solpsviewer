@@ -443,26 +443,30 @@ class SpeciesBox(QtWidgets.QToolButton):
         self.list.addSeparator()
         self.all = self._add("All species")
         self.all.toggled.connect(self._all)
-        self.default = [next((i for b, i in self.boxes if b.isEnabled() and
-                              bf.za[i] > 0), 0)]
+        usable = self.usable()
+        self.default = [next((i for i in usable if bf.za[i] > 0),
+                             usable[0] if usable else 0)]
         self.set_selection(self.default)
 
     def selection(self):
-        return [i for b, i in self.boxes if b.isChecked() and b.isEnabled()]
+        """The species chosen, never none: else the default one."""
+        return [i for b, i in self.boxes if b.isChecked() and
+                b.isEnabled()] or list(self.default)
 
     def usable(self):
         return [i for b, i in self.boxes if b.isEnabled()]
 
     def set_selection(self, chosen):
+        chosen = [i for i in chosen if i in self.usable()] or self.default
         for b, i in self.boxes:
             b.blockSignals(True)
-            b.setChecked(i in chosen and b.isEnabled())
+            b.setChecked(i in chosen)
             b.blockSignals(False)
         self._show()
 
     def _toggled(self, box):
-        if not self.selection():        # never none
-            box.blockSignals(True)
+        if not any(b.isChecked() and b.isEnabled() for b, _ in self.boxes):
+            box.blockSignals(True)      # never none
             box.setChecked(True)
             box.blockSignals(False)
         self._show()
