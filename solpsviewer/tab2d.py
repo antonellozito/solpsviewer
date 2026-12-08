@@ -32,6 +32,7 @@ from .devicehost import DeviceHost
 from .output.actions import TabOutput
 from .output.movie import MovieFrames
 from .tools import cellfiles, equilibrium, inspect, regions, splits
+from .tools.cellreadout import ROLE as READOUT_ROLE, CellReadout
 from .tools.flow import Flow
 from .tools.control import Tools
 from .tools.wallpointer import WallPointer
@@ -222,6 +223,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.columns = Columns((left, centre, self.commands, options),
                                COLUMNS, SPACE)
         self.mode3d = Mode3D(self)
+        self.cell_readout = CellReadout(self)   # its button: commands
         rl.insertWidget(0, self.mode3d.options)
         options_area = _scrolled(right)     # never scrolled sideways, its
         options_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -247,7 +249,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.canvas.mpl_connect("scroll_event", self._scroll)
         for name in ("axes_leave_event", "figure_leave_event"):
             self.canvas.mpl_connect(        # off the plot: no readout
-                name, lambda e: self.hover.setText(READOUT))
+                name, self._left_plot)
         self.canvas.mpl_connect("draw_event", self._align_commands)
         self._lims = QtCore.QTimer(self)
         self._lims.setSingleShot(True)
@@ -303,6 +305,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.tools.camera.reset()
         self.tools.wallheat.reset()
         self.flow.set_run()
+        self.cell_readout.set_run()
         self.translate = catalog.translator(run.catalog)
         stale = movies_of_state(run)
         kind, why = run.state
@@ -1176,6 +1179,9 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         if role == "device":            # a field of the device tab
             self.device_host.delivered(q, data)
             return
+        if role == READOUT_ROLE:        # ne, te, ti, a face array
+            self.cell_readout.deliver(q, data)
+            return
         if role == "flow":              # ua of the stagnation surface
             self.flow.deliver(q, data, source)
             return
@@ -1452,7 +1458,7 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
     def _measures(self):
         """Chords with a plasma or a vector quantity plotted, Statistics
         with a plasma quantity, Overlay with a plasma quantity that is not
-        contour lines (Inspect cell also on the grid alone), neither of
+        contour lines (Cell geometry also on the grid alone), neither of
         them in the 3D view; a section open closes without its
         quantity."""
         plasma = self.run is not None and self.data is not None and \
@@ -1533,6 +1539,11 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
             self.hover.setText(self.plot.lookup(event.xdata, event.ydata))
         else:
             self.hover.setText(READOUT)
+        self.cell_readout.move(event)
+
+    def _left_plot(self, event):
+        self.hover.setText(READOUT)
+        self.cell_readout.hide()
 
     def _pan_start(self, event):
         """A left press on the plot, with no tool (but the field line

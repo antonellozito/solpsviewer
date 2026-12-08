@@ -14,7 +14,7 @@ from ..balances.style import glow
 from ..qt import QtWidgets, Signal
 
 MODES = (
-    ("Inspect\ncell", "inspect", "Click a B2.5 cell or an EIRENE triangle: "
+    ("Cell\ngeometry", "inspect", "Click a B2.5 cell or an EIRENE triangle: "
      "the value shown there and the geometry of the cell and the "
      "triangle"),
     )
@@ -23,7 +23,7 @@ HIDDEN = ("seeds", "line", "box", "polygon", "fieldline",
 CLICKED = ("fieldline",)        # a click, a drag pans the plot
 POINTS = {"inspect": 1, "line": 2, "box": 2, "seeds": 2, "fieldline": 1,
           "camera": 2}
-GOLD = "#e8b500"                    # the cell under the mouse (Inspect)
+GOLD = "#e8b500"                    # the cell under the mouse (Cell geometry)
 HINTS = {"inspect": "Click a cell", "line": "Click the two ends of the line",
          "box": "Click two corners of the box", "polygon": "Click the "
          "corners of the polygon, then the first one again",
@@ -47,7 +47,7 @@ class MouseTools(QtWidgets.QWidget):
         self.canvas, self.plot, self.toolbar = canvas, plot, toolbar
         self.mode, self.points, self.shape = None, [], None
         self.down = None                # field line: the press (a click)
-        self.hot, self.hot_key = None, None     # cell outline (Inspect)
+        self.hot, self.hot_key = None, None     # cell outline (Cell geometry)
         row = QtWidgets.QVBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(3)

@@ -220,11 +220,11 @@ def _button(text, tip, slot=None, checkable=False):
 class PlotCommands(QtWidgets.QWidget):
     """The commands of the plot in a narrow column at its right, one under
     the other in groups: the view (Zoom to Restore), the mouse tools
-    (Inspect cell), the statistics (Statistics: their window, with a 2D
-    plasma quantity plotted), the pages (Add to page, Page composer), the
-    files (Save plot, Export field), and the parallel and the radial
-    balance at the bottom, from the left edge of the column, narrower
-    than it (room to the layers); the first button at
+    (Cell geometry) and Cell readout, the statistics (Statistics: their
+    window, with a 2D plasma quantity plotted), the pages (Add to page,
+    Page composer), the files (Save plot, Export field), and the parallel
+    and the radial balance at the bottom, from the left edge of the
+    column, narrower than it (room to the layers); the first button at
     the height of the top of the plot box, the last one at the height of
     its bottom. The buttons get a smaller font only when a label would not
     fit the column. A Tab2D's hidden matplotlib navigation bar does the box
@@ -261,6 +261,14 @@ class PlotCommands(QtWidgets.QWidget):
                             QtWidgets.QSizePolicy.Fixed)
         lay.addWidget(bar)
         bar.changed.connect(self.sync)
+        self.buttons["readout"] = _button(
+            "Cell\nreadout", "A box following the mouse over the plot: for "
+            "the B2.5 cell under it n_e, T_e, T_i, the plasma quantity "
+            "plotted with its gradients and decay lengths (poloidal, "
+            "parallel, radial, as B2.5 computes them), the net outflow of "
+            "the flux plotted as vector quantity (final state only)",
+            lambda on: tab.cell_readout.set_on(on), True)
+        lay.addWidget(self.buttons["readout"])
         gap()
         self.buttons["stats"] = _button(
             "Statistics", "Volume integral, average, minimum, maximum and "
