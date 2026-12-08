@@ -154,7 +154,18 @@ def midplane_points(rundir):
     """{"inner": ((R1, Z1), (R2, Z2)), "outer": ...}: the segments rzimp
     and rzomp of b2.user.parameters (a Fortran namelist; rz(1, k) is the
     R of point k, rz(2, k) its Z; values after one index fill the next
-    ones in column order), those given completely."""
+    ones in column order), those given completely; for a run of 3.0 or
+    3.1 the others as b2us would write them (mesh.structured
+    midplane_segments)."""
+    out = _given_midplanes(rundir)
+    if len(out) < 2:
+        from ..mesh import structured
+        for side, seg in structured.midplane_segments(rundir).items():
+            out.setdefault(side, seg)
+    return out
+
+
+def _given_midplanes(rundir):
     path = find(rundir, "b2.user.parameters")
     if path is None:
         return {}

@@ -17,7 +17,8 @@ MISSING = {"structure": "No structure.dat or mesh.extra found for this "
            "xpoints": "No X-point in this grid",
            "opoints": "No rzpsi.dat found for this run (it gives the "
                       "O-point)",
-           "midplanes": "No rzimp or rzomp in b2.user.parameters, or not "
+           "midplanes": "No rzimp or rzomp in b2.user.parameters (for "
+                        "3.0 and 3.1 runs: no midplane columns), or not "
                         "on the B2.5 grid",
            "targets": "No divertor targets in the grid"}
 NO_STYLE = ("opoints", "xpoints")      # rows without a line style

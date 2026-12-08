@@ -14,9 +14,12 @@ import numpy as np
 
 from .atomic import open_data
 
-# database handle of the file name given to b2plot: (handle, file name)
+# database handle of the file name given to b2plot: (handle, file name);
+# ELAST, not of b2plot: the elastic collisions of the neutrals as the
+# MATLAB tools read them, whatever file the run takes for AMMONX
 HANDLES = (("AMJUEL", "AMJUEL"), ("METHAN", "METHANE"),
-           ("HYDHEL", "HYDHEL"), ("AMMONX", "AMMONX"))
+           ("HYDHEL", "HYDHEL"), ("AMMONX", "AMMONX"),
+           ("ELAST", "AMdata/AMMONX_Arrh-elast.tex"))
 SINGLE = (0, 1, 2, 5, 8, 11)       # fits in one parameter (H.0 ... H.11)
 DOUBLE = (3, 4, 6, 7, 9, 10, 12)   # fits in two parameters
 BACK = "\\"

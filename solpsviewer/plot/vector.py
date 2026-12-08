@@ -37,6 +37,8 @@ ARROW_CAP = 1.5                 # longest arrow, in arrow lengths
 def _spread(pos, index, box):
     """About AUTO_ARROWS of index, one per bin of a regular grid over box,
     the element nearest to the bin centre (even density on any mesh)."""
+    if not len(index):                  # a field zero everywhere
+        return index
     x0, x1, y0, y1 = box
     w, h = max(x1 - x0, 1e-12), max(y1 - y0, 1e-12)
     d = np.sqrt(w * h / AUTO_ARROWS)
@@ -164,6 +166,7 @@ class VectorMixin:
     def _vectors(self, v, st, parts=None):
         col = self._column(v, st)
         pos, u, w, tri, nu, nw = self._vector_data(v, col)
+        self.vector_zero = not (np.any(u) or np.any(w))
         box = self.vector_box()
         if parts:                       # split into its components
             index = np.arange(len(pos)) if v.location == "triangles" else \

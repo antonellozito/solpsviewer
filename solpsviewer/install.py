@@ -2,8 +2,10 @@
 pip install <clone> puts the package into that Python with the Fortran
 kernels built for it (kernels.build; without a Fortran compiler or numpy
 the Python versions are used), pip install -e <clone> runs the clone
-itself and builds the kernels there. The hooks of PEP 517 and PEP 660,
-standard library only: nothing is downloaded for the build."""
+itself and builds the kernels there; both install or update the data
+libraries of the devices asked for (--config-settings devices=AUG) in
+that Python (libraries). The hooks of PEP 517 and PEP 660, standard
+library only: nothing is downloaded for the build itself."""
 
 import base64
 import csv
@@ -16,7 +18,7 @@ import tarfile
 import tempfile
 import zipfile
 
-from . import __version__, environment, solps
+from . import __version__, environment, libraries, solps
 from .kernels import build as kernels_build
 from .kernels import tag as kernels_tag
 
@@ -133,6 +135,7 @@ def _write_wheel(wheel_directory, tag, files):
 
 def build_wheel(wheel_directory, config_settings=None,
                 metadata_directory=None):
+    devices = libraries.asked(config_settings)
     files = _package_files()
     with tempfile.TemporaryDirectory() as tmp:
         kernels_build.main([], out=tmp)
@@ -140,12 +143,16 @@ def build_wheel(wheel_directory, config_settings=None,
         built = [(folder + n, os.path.join(tmp, n))
                  for n in sorted(os.listdir(tmp))]
         tag = _platform_tag() if built else "py3-none-any"
-        return _write_wheel(wheel_directory, tag, files + built)
+        name = _write_wheel(wheel_directory, tag, files + built)
+    libraries.at_install(devices)
+    return name
 
 
 def build_editable(wheel_directory, config_settings=None,
                    metadata_directory=None):
+    devices = libraries.asked(config_settings)
     kernels_build.main([])
+    libraries.at_install(devices)
     return _write_wheel(wheel_directory, "py3-none-any",
                         [("solpsviewer.pth", (TOP + "\n").encode())])
 

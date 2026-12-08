@@ -9,6 +9,8 @@ them, no unused cells); others raise GridError, as b2us stops on them
 or needs cells outside the grid. Index arrays hold the 1-based numbers
 of B2.5."""
 
+import os
+
 import numpy as np
 
 from ..files.find import path
@@ -234,6 +236,111 @@ class Structured:
         if n in (5, 8):
             return np.fmod(reg, 4) == 1
         raise GridError("unknown number of regions %d" % n)
+
+
+def midplane_segments(folder):
+    """{"inner": ((R1, Z1), (R2, Z2)), "outer": ...} of a run of 3.0 or
+    3.1 (else {}): the segments rzimp and rzomp b2us writes when it
+    converts the run with b2us_auto_midplane_det 0 (conv_midplane), the
+    midplanes of the run itself: the columns b2mwti_jxi and b2mwti_jxa
+    (get_jsep: defaults by the topology, b2mn.dat over them), each the
+    line through the centres of the innermost and outermost real cells of
+    the column around row jsep, from 0.9 times the smaller R to 1.1 times
+    the larger, rounded to 0.01 m as written; a side whose line does not
+    run outwards in R is left out (b2us stops there)."""
+    p = path(folder, "b2fgmtry")
+    if p is None or not is_structured(folder):
+        return {}
+    try:
+        key = (p, os.path.getmtime(p), os.path.getmtime(path(
+            folder, "b2mn.dat") or p))
+    except OSError:
+        return {}
+    if key not in _MIDPLANES:
+        try:
+            _MIDPLANES[key] = _midplanes(Structured(p), B2mn(folder))
+        except (GridError, ValueError, IndexError, TypeError):
+            _MIDPLANES[key] = {}
+    return dict(_MIDPLANES[key])
+
+
+_MIDPLANES = {}
+
+
+def _jsep(g, b2mn):
+    """(jxi, jxa, jsep) as B2.5 get_jsep: the defaults of the topology,
+    b2mwti_jxi and b2mwti_jxa of b2mn.dat over them (b2mwti_jsep too
+    for one region)."""
+    nx, ny, n = g.nx, g.ny, g.nnreg[0]
+    lc, rc, tc = g.leftcut, g.rightcut, g.topcut
+    if n in (1, 2):
+        # nnreg 2: jsep the last row matching across the cut; any real
+        # row of the column gives the same column of cells here
+        jxi, jxa, jsep = nx // 4, nx // 2, ny // 2
+    elif n in (4, 7):
+        x0 = lc[0] + 1 + P
+        y_top, y_bot = g.cry[x0, tc[0] + P, 0], g.cry[x0, P, 0]
+        lsn = y_top < y_bot or (y_top == y_bot and g.crx[
+            x0, tc[0] + P, 0] < g.crx[x0, P, 0]) or n == 7
+        q = (rc[0] - lc[0]) // 4
+        jxi, jxa = (lc[0] + q, rc[0] - q) if lsn else (rc[0] - q, lc[0] + q)
+        jsep = tc[0] - 1
+    elif n == 5:
+        jxi = lc[0] + (rc[0] - lc[0]) // 4
+        jxa = lc[0] + (rc[0] - lc[0]) // 2
+        jsep = tc[0] - 1
+    elif n == 8:
+        jxi, jxa = (lc[0] + lc[1]) // 2, (rc[0] + rc[1]) // 2
+        jsep = min(tc[0], tc[1]) - 1
+    else:
+        raise GridError("unknown number of regions %d" % n)
+    if n == 1:
+        jsep = b2mn.get_int("b2mwti_jsep", jsep)
+    jxi = b2mn.get_int("b2mwti_jxi", jxi)
+    jxa = b2mn.get_int("b2mwti_jxa", jxa)
+    if not (-1 <= jxi <= nx and -1 <= jxa <= nx and -1 <= jsep <= ny):
+        raise ValueError("jxi, jxa or jsep outside the grid")
+    return jxi, jxa, jsep
+
+
+def _midplanes(g, b2mn):
+    jxi, jxa, jsep = _jsep(g, b2mn)
+    real = (g.ctype == INTERNAL) | (g.ctype == BOUNDARY)
+
+    def centre(ix, iy):
+        return (0.25 * g.crx[ix + P, iy + P].sum(),
+                0.25 * g.cry[ix + P, iy + P].sum())
+
+    def ends(ix):
+        lo = hi = jsep
+        while real[ix + P, hi + 1 + P]:
+            hi += 1
+        while real[ix + P, lo - 1 + P]:
+            lo -= 1
+        return lo, hi
+
+    def segment(a, b):
+        (r1, z1), (r2, z2) = a, b
+        if not r2 > r1:
+            return None
+        ra, rb = r1 * 0.9, r2 * 1.1
+        za = z1 + (ra - r1) * (z2 - z1) / (r2 - r1)
+        zb = z1 + (rb - r1) * (z2 - z1) / (r2 - r1)
+        return tuple((round(float(r), 2), round(float(z), 2))
+                     for r, z in ((ra, za), (rb, zb)))
+
+    out = {}
+    lo, hi = ends(jxa)
+    s = segment(centre(jxa, lo), centre(jxa, hi))
+    if s is not None:
+        out["outer"] = s
+    lo, hi = ends(jxi)
+    if g.nnreg[0] == 1 or b2mn.get_int("artificial_slab", 0) == 1:
+        lo, hi = hi, lo
+    s = segment(centre(jxi, hi), centre(jxi, lo))
+    if s is not None:
+        out["inner"] = s
+    return out
 
 
 def _points_match(x1, y1, x2, y2):

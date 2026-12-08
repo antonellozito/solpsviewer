@@ -301,15 +301,22 @@ class LayerMixin:
         label of data)."""
         col = self._column(data, st)
         field, self.mappable = self.mappable, None
+        self.overlay_empty = False      # no value in the cells shown
         if data.location == "cells":
             tri, z = self._finite_tri(np.asarray(data.vertex[col], float),
                                       self._cell_mask(st, None))
             used = np.unique(tri.get_masked_triangles())
-            self._contours(tri, z, norm_for(z[used], st), st, data.levels)
+            self.overlay_empty = not used.size
+            if used.size:
+                self._contours(tri, z, norm_for(z[used], st), st,
+                               data.levels)
         elif self.etri is not None:
             values = np.asarray(data.values[col], float)
-            self._contours(self.etri, node_values(self.run.trimesh, values),
-                           norm_for(values, st), st, data.levels)
+            self.overlay_empty = not np.isfinite(values).any()
+            if not self.overlay_empty:
+                self._contours(self.etri, node_values(self.run.trimesh,
+                                                      values),
+                               norm_for(values, st), st, data.levels)
         self.overlay_mappable, self.mappable = self.mappable, field
         if self.overlay_mappable is not None and st.colorbar:
             cs = self.overlay_mappable      # a continuous scale: readable

@@ -49,6 +49,7 @@ class Plot2D(ScalarMixin, VectorMixin, LayerMixin, TextMixin, MaskMixin,
         self.obar = self.oax = None     # overlay bar, inside the plot box
         self.placeholders = set()   # slots (vax, wax) with their placeholder
         self.overlay_mappable = None
+        self.overlay_empty = False  # the overlay without a value shown
         self.reference = None       # size (inches) the fixed boxes keep
         self.printing = None        # slots with a bar while written (printed)
         self._label_args = None     # the last set_labels (printed)
@@ -73,6 +74,7 @@ class Plot2D(ScalarMixin, VectorMixin, LayerMixin, TextMixin, MaskMixin,
         self.vector_artists = []    # the vector plot, apart from the field
         self.vector_mappable = None
         self.vectors = None         # (data, style) of the vector plot
+        self.vector_zero = False    # the vector plot zero in every cell
         self.vector_mask = None     # its cells shown (its own regions)
         self.tracers2d = None       # its tracers (kept on zoom and pan)
         self.mask = None            # the cells shown of the plasma plot
@@ -249,7 +251,7 @@ class Plot2D(ScalarMixin, VectorMixin, LayerMixin, TextMixin, MaskMixin,
         vectors stay)."""
         self._drop_colorbar()
         self._drop_overlay_bar()
-        self.overlay_mappable = None
+        self.overlay_mappable, self.overlay_empty = None, False
         for a in self.field_artists:
             a.remove()
         self.field_artists = []
@@ -299,7 +301,7 @@ class Plot2D(ScalarMixin, VectorMixin, LayerMixin, TextMixin, MaskMixin,
             except (ValueError, AttributeError):
                 pass
         self.vector_artists, self.vector_mappable = [], None
-        self.vectors = None
+        self.vectors, self.vector_zero = None, False
         self._drop_vector_bar()
 
     def set_vectors(self, data, style, unit=None, parts=None):

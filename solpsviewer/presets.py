@@ -330,11 +330,13 @@ def _temperature(n):
 
 
 def _coefficient(p, g, t):
-    """AMMONX rate coefficient of projectile p in gas g at temperature t,
-    the reaction named as by the MATLAB tools (D as H)."""
+    """Elastic collision rate coefficient of projectile p in gas g at
+    temperature t, as the MATLAB tools take it: AMMONX_Arrh-elast.tex of
+    the EIRENE database (files.amjuel ELAST), the reaction named as they
+    name it (D as H)."""
     def name(n):
         return re.sub(r"^[DT](?![a-z])", "H", n.name).upper()
-    return "eamju('AMMONX', 'H.2', 'R-%s-%s', 'EL', %s)" % (
+    return "eamju('ELAST', 'H.2', 'R-%s-%s', 'EL', %s)" % (
         name(p), name(g), t)
 
 

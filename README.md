@@ -45,6 +45,31 @@ Fortran kernels built for that Python (gfortran or `SOLPSVIEWER_FC`; nothing
 is downloaded for the build). `pip install -e <clone>` runs the clone
 itself.
 
+Devices named at the installation get their experimental data libraries
+installed alongside, into the same Python (as `install_solpsviewer AUG`):
+
+```
+python3 -m pip install <clone> --config-settings devices=AUG
+```
+
+also installs the AUG experimental data library (`pyaug`, Python 3.11 or
+newer), which the `AUG` tab needs. When that Python already has `pyaug`, it
+is updated where it lives: the git clone pip installed it from is pulled
+(`git pull --ff-only`) and installed again, or, for `pip install -e` or a
+source folder on the path, the clone the Python runs is pulled. Else it is
+cloned over SSH from `git@gitlab.mpcdf.mpg.de:azito/pyaug.git` (an SSH key
+known to that server is needed) into `modules/pyaug` of the solpsviewer
+clone (`~/.local/share/solpsviewer/modules` when that clone is unknown)
+and installed from there. In both cases pip installs it without its own
+dependencies, then its `requirements-reduced.txt`. Its messages appear on
+the terminal: where `pyaug` is imported from and the clone it updates.
+When `pyaug` cannot be fetched or updated (no SSH key known to the server,
+changes made by hand in its clone), the message says why, and solpsviewer
+is installed all the same. The same command again updates both. Without
+`devices` nothing of `pyaug` is installed or updated; solpsviewer finds a
+`pyaug` installed in its Python by itself and shows the `AUG` tab. AUG is
+the only device known so far (an unknown one stops the installation).
+
 ### The Fortran kernels in such an installation
 
 The kernels are optional: without them solpsviewer uses the Python

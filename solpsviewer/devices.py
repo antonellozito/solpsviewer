@@ -1,7 +1,8 @@
 """The device of a run, recognised from its geometry: the tab of a device
 only for its runs, and only with the data library of the device in the
-Python of the GUI (install_solpsviewer AUG: pyaug); without the library
-nothing is checked. Only ASDEX Upgrade (AUG) for now.
+Python of the GUI (install_solpsviewer AUG: pyaug; pip install <clone>
+--config-settings devices=AUG, libraries.py); without the library nothing
+is checked. Only ASDEX Upgrade (AUG) for now.
 
 The checks follow the machine, not one equilibrium or grid: the magnetic
 axis, the first wall (structure.dat or mesh.extra) seen from the middle of
@@ -56,7 +57,8 @@ import traceback
 
 import numpy as np
 
-LIBRARIES = {"AUG": "pyaug"}    # device: its data library
+from .libraries import LIBRARIES    # device: its data library
+
 MODULES = {"AUG": "pyaug.solpsviewer"}  # device: its graphics module
 
 AUG_AXIS = ((1.55, 1.85), (-0.20, 0.30))    # R, Z of the magnetic axis (m)

@@ -436,8 +436,9 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.quantity.set_wall_quantities(sorted(   # none in the movies
             walls, key=lambda q: [w.group for w in walls].index(q.group))
             if not movie else [])
-        self.quantity.set_overlay_quantities([q for q in quantities
-                                              if q not in vectors])
+        self.quantity.set_overlay_quantities([   # masks: argument of the
+            q for q in quantities if q not in vectors   # Mask box, plasma
+            and not catalog.INTEGER.fullmatch(q.name)])     # plot only
 
     @staticmethod
     def _with_entries(quantities):
@@ -851,6 +852,8 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         except Exception as err:     # a bad option must not end the GUI
             self.status.emit("Cannot draw %s: %s" % (args[0].name, err))
             return False
+        if args is not None and self.plot.vector_zero:
+            self.status.emit("%s: zero in every cell shown" % args[0].name)
         m = self.plot.vector_mappable
         if m is not None:
             self.quantity.set_vector_range(m.norm.vmin, m.norm.vmax)
@@ -1063,6 +1066,8 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
             if self._loaded(role, q):
                 continue
             if q.source in ("equilibrium", "neutrals"):     # computed here
+                if q.source == "equilibrium" and self._ask_midplanes(q):
+                    continue
                 geo = inspect.files(self.run)[0]
                 try:
                     data = self.balance.neutrals.field(q.name, ops) if \
@@ -1102,18 +1107,25 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
             self.status.emit("%s needs the unstructured geometry of "
                              "b2fgmtry" % q.description)
             return
-        missing = [m for m in equilibrium.MIDPLANES if ("field", m, (), None)
-                   not in self.run.cache]
-        if q.name == "fexp" and missing:
-            for m in missing:
-                mq = next((x for x in self.final_quantities if x.name == m),
-                          None)
-                if mq is not None:
-                    self.request.emit(("eqdata", mq, (), None))
-            self.status.emit("Asking for the midplane cells\u2026")
+        if self._ask_midplanes(q):
             return
         self.deliver(("main", q, ops, None), equilibrium.field(
             self.run, geo, q.name, ops))
+
+    def _ask_midplanes(self, q):
+        """True while the midplane cells the flux expansion q needs are
+        asked for (its map waits for them)."""
+        missing = [m for m in equilibrium.MIDPLANES if ("field", m, (), None)
+                   not in self.run.cache]
+        if q.name != "fexp" or not missing:
+            return False
+        for m in missing:
+            mq = next((x for x in self.final_quantities if x.name == m),
+                      None)
+            if mq is not None:
+                self.request.emit(("eqdata", mq, (), None))
+        self.status.emit("Asking for the midplane cells\u2026")
+        return True
 
     def _prefetch(self):
         """While playing, ask for the frames of the next position."""
@@ -1208,6 +1220,11 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
                                  % (q.name, tail))
             return
         if role == "wall":
+            if data is not None and q is self.wall_wanted and \
+                    not np.size(data.values):
+                self.status.emit("%s: none in this run (no species it is "
+                                 "given for)" % q.name)
+                return
             if data is not None and q is self.wall_wanted:
                 data = self._b25_part(q, data)
                 if data is None:        # the wall areas asked for first
@@ -1220,8 +1237,9 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
                                  % (q.name, tail))
             return
         if role == "eqdata":           # midplane cells: the map again
-            if data is not None and self.wanted is not None and \
-                    self.wanted.source == "equilibrium":
+            if data is not None and any(
+                    w is not None and w.source == "equilibrium"
+                    for w in (self.wanted, self.overlay_wanted)):
                 self._fetch()
             return
         if data is None:
@@ -1436,6 +1454,9 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.tools.data_changed()       # the results window follows
         if self.plot.drawn == 0:
             self.status.emit("%s: zero in every cell shown" % self.data.name)
+        if self._overlay_data() and self.plot.overlay_empty:
+            self.status.emit("Overlay of %s: no value in the cells shown" %
+                             self.overlay_wanted.name)
         self._labels_and_prefetch()
         if self.plot.mappable is not None:
             norm = self.plot.mappable.norm
