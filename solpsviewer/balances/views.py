@@ -412,6 +412,7 @@ class SpeciesBox(QtWidgets.QToolButton):
         self.list = QtWidgets.QMenu(self)
         self.setMenu(self.list)
         self.boxes, self.all, self.default = [], None, []
+        self.solved = set()             # the species usable (not greyed)
         self._later = QtCore.QTimer(self)
         self._later.setSingleShot(True)
         self._later.setInterval(350)
@@ -432,10 +433,13 @@ class SpeciesBox(QtWidgets.QToolButton):
         self.list.clear()
         self.boxes = []
         solved = bf.solved()
+        self.solved = set()
         for i, name in enumerate(bf.species):
             box = self._add(name)
             if bf.eirene and not solved[i]:
                 box.setEnabled(False)
+            else:                       # isEnabled is False too while a
+                self.solved.add(i)      # parent is: kept here
                 box.setToolTip("Not solved by B2.5 in a coupled run (EIRENE "
                                "neutrals): its terms do not balance")
             box.toggled.connect(lambda on, b=box: self._toggled(b))
@@ -451,10 +455,10 @@ class SpeciesBox(QtWidgets.QToolButton):
     def selection(self):
         """The species chosen, never none: else the default one."""
         return [i for b, i in self.boxes if b.isChecked() and
-                b.isEnabled()] or list(self.default)
+                i in self.solved] or list(self.default)
 
     def usable(self):
-        return [i for b, i in self.boxes if b.isEnabled()]
+        return [i for _, i in self.boxes if i in self.solved]
 
     def set_selection(self, chosen):
         chosen = [i for i in chosen if i in self.usable()] or self.default
@@ -465,7 +469,8 @@ class SpeciesBox(QtWidgets.QToolButton):
         self._show()
 
     def _toggled(self, box):
-        if not any(b.isChecked() and b.isEnabled() for b, _ in self.boxes):
+        if not any(b.isChecked() and i in self.solved
+                   for b, i in self.boxes):
             box.blockSignals(True)      # never none
             box.setChecked(True)
             box.blockSignals(False)
