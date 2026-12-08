@@ -45,6 +45,25 @@ Fortran kernels built for that Python (gfortran or `SOLPSVIEWER_FC`; nothing
 is downloaded for the build). `pip install -e <clone>` runs the clone
 itself.
 
+A virtual environment of its own keeps solpsviewer and its modules apart
+from the other Python work of the machine. Create it with any Python 3.9
+or newer (3.11 or newer for the AUG library below), activate it, and
+install into it, numpy first so that pip builds the Fortran kernels:
+
+```
+python3 -m venv ~/venvs/solpsviewer
+source ~/venvs/solpsviewer/bin/activate
+python3 -m pip install --upgrade pip numpy
+python3 -m pip install <clone>
+```
+
+(in csh or tcsh `source ~/venvs/solpsviewer/bin/activate.csh`; any folder
+in place of `~/venvs/solpsviewer`). `solpsviewer` then runs in every shell
+where the environment is activated (`deactivate` leaves it), or as
+`~/venvs/solpsviewer/bin/solpsviewer` without activating it. The updates,
+the devices and the kernels below are installed the same way, with the
+environment activated. Deleting the folder removes it all.
+
 Devices named at the installation get their experimental data libraries
 installed alongside, into the same Python (as `install_solpsviewer AUG`):
 

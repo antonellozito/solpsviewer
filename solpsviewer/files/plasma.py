@@ -151,6 +151,15 @@ class Plasma:
     def has(self, label):
         return self.raw(label) is not None
 
+    def why_absent(self, label):
+        """Why the record is in neither file ("" when it is)."""
+        if self.has(label):
+            return ""
+        if self.plasma is None:
+            return "%s: the run has no b2fplasma" % label
+        return "%s is not in the b2fplasma of this run (version %s)" % (
+            label, self.version)
+
     def get(self, label):
         if label in self._cache:
             return self._cache[label]

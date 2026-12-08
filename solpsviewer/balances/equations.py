@@ -4,7 +4,7 @@ none for boundary conditions and recycling, numerics and time
 derivatives, discretisation corrections, residuals and EIRENE."""
 
 from .termeqs import EQ
-from .terms import BOUNDARY, EIRENE, NUMERICS, POLOIDAL, RADIAL
+from .terms import BOUNDARY, EIRENE, NUMERICS, POLOIDAL, RADIAL, STEL
 
 HEAT = ("elheat", "ionheat", "totheat", "toten")
 NONE_GROUPS = {BOUNDARY, NUMERICS} | set(EIRENE.values())
@@ -13,9 +13,17 @@ NONE_KEYS = ("eirene_", "b2stbc_", "b2stbr_", "b2srdt_", "b2srsm_",
              "b2sigp_smogpgr_")
 NONE_NAMES = ("Kinetic energy: cell to face", "u × EIRENE momentum",
               "-mu²/2 × EIRENE particle sources")
+# terms of older files (3.0) that are the sum of terms of 3.2
+SUMS = {"fna_drift": (("fna_ecrb", "fna_dia"), ""),
+        "b2stel_she_bal": (STEL, "the part of one species")}
 
 
 def _lookup(quantity, role, key, name):
+    if key in SUMS:
+        keys, tail = SUMS[key]
+        eqs = [_lookup(quantity, role, k, None) for k in keys]
+        eqs = [e for e in eqs if e] + ([tail] if tail else [])
+        return "\n".join(eqs) if len(eqs) > bool(tail) else None
     family = "heat" if quantity in HEAT and key != "kinetic" else quantity
     for k in ((family, role, key, name), (family, role, key, None)):
         if k in EQ:

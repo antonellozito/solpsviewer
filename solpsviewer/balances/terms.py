@@ -39,6 +39,7 @@ EIRENE = {"a": "EIRENE: atom-plasma collisions",
 
 FLUX_NAMES = {
     "fna_pll": "Parallel convection", "fna_ecrb": "E×B drift",
+    "fna_drift": "E×B and diamagnetic drifts",
     "fna_dia": "Diamagnetic drift",
     "fna_nanom": "Anomalous diffusion (density gradient)",
     "fna_panom": "Anomalous diffusion (pressure gradient)",
@@ -76,6 +77,7 @@ SOURCE_NAMES = {
     "b2stbc": ("Boundary conditions", BOUNDARY),
     "b2stbr_phys": ("Recycling model", BOUNDARY),
     "b2stbr_first_flight": ("Recycling model, first flight", BOUNDARY),
+    "b2stbr_bas": ("Basic recycling model", BOUNDARY),
     "b2stbm": ("Additional sources", EXTERNAL),
     "ext": ("External source (source input)", EXTERNAL),
     "b2srdt": ("Implicit time discretisation", NUMERICS),
@@ -182,6 +184,12 @@ def build(bf, grid, quantity, species=None):
          "potential": _potential}[quantity](bf, grid, species)
     t.notes = ["%s not in balance.nc (written by an older B2.5): taken as "
                "zero" % n for n in bf.missing]
+    if quantity in ("particles", "toten") and bf.has(CORE_30) and \
+            bf.eirene and np.any(bf.cell("eirene_mc_core_sna_bal")):
+        t.notes.append("eirene_mc_core_sna_bal as B2.5 3.0 writes it is "
+                       "wrong (b2mod_eirene: its linear part takes the "
+                       "constant part): the post-processed residual "
+                       "differs from that of B2.5 by it")
     t.b2mndr_hz = bf.hz
     return t
 
@@ -245,9 +253,25 @@ def _cells(bf, keys, species=None, scale=1.0, optional=(), labels=None):
             for k in keys]
 
 
+def _old(keys, bf):
+    """The keys of fields only older B2.5 versions write (3.0: the basic
+    recycling model) that the file has."""
+    return tuple(k for k in keys if bf.has(k))
+
+
 # ---------------------------------------------------------- particles
 PART_FLUX = ("fna_pll", "fna_ecrb", "fna_dia", "fna_nanom", "fna_panom",
              "fna_pinch", "fna_ch", "fna_pschused")
+CORE_30 = "b2stbr_bas_sna_bal"      # only B2.5 3.0 writes it
+
+
+def _part_flux(bf):
+    """PART_FLUX; for older files without fna_ecrb but with fna_drift (the
+    E×B and diamagnetic drifts together) that one in their place."""
+    if bf.has("fna_ecrb") or not bf.has("fna_drift"):
+        return PART_FLUX
+    return tuple("fna_drift" if n == "fna_ecrb" else n for n in PART_FLUX
+                 if n != "fna_dia")
 
 
 def _charge_steps(bf, name):
@@ -272,7 +296,8 @@ def _charge_steps(bf, name):
 
 def _particles(bf, grid, sp):
     sp = list(range(bf.ns)) if sp is None else list(sp)
-    fx, fy = _faces(bf, PART_FLUX, sp, optional=("fna_ecrb", "fna_dia"))
+    names = _part_flux(bf)
+    fx, fy = _faces(bf, names, sp, optional=("fna_ecrb", "fna_dia"))
     cols = []
     if bf.eirene:
         cols += _eirene(bf, {"a": "eirene_mc_papl_sna_bal",
@@ -299,7 +324,8 @@ def _particles(bf, grid, sp):
                         "b2srst_sna_bal", "b2stbr_phys_sna_bal",
                         "b2stbr_first_flight_sna_bal", "b2scdt_sna_bal"),
                    sp, optional=("b2scdt_sna_bal",))
-    return _assemble("particles", bf, fx, fy, [_flux(n) for n in PART_FLUX],
+    cols += _cells(bf, _old(("b2stbr_bas_sna_bal",), bf), sp)
+    return _assemble("particles", bf, fx, fy, [_flux(n) for n in names],
                      cols, bf.cell("resco", sp))
 
 
@@ -322,6 +348,10 @@ MOM_REST = ("b2stbr_phys_smo_bal", "b2stbm_smo_bal", "ext_smo_bal",
             "b2stbc_smo_bal", "b2smdt_smo_bal")
 
 
+def _mom_rest(bf):
+    return MOM_REST + _old(("b2stbr_bas_smo_bal",), bf)
+
+
 def _atomic(bf, pairs, sp, scale=1.0):
     return [(Term(k, n, ATOMIC), bf.cell(k, sp) / scale) for k, n in pairs]
 
@@ -331,8 +361,8 @@ def _momentum(bf, grid, sp):
     fx, fy = _faces(bf, MOM_FLUX, sp)
     cols = _eirene(bf, MOM_EIRENE, sp) if bf.eirene else []
     cols += _atomic(bf, MOM_ATOMIC, sp)
-    cols += _cells(bf, MOM_FORCES + MOM_OTHER + MOM_GRAD + MOM_REST, sp,
-                   optional=("b2smdt_smo_bal",))
+    cols += _cells(bf, MOM_FORCES + MOM_OTHER + MOM_GRAD + _mom_rest(bf),
+                   sp, optional=("b2smdt_smo_bal",))
     return _assemble("momentum", bf, fx, fy, [_flux(n) for n in MOM_FLUX],
                      cols, bf.cell("resmo", sp), ismom=True, hz=True)
 
@@ -358,8 +388,8 @@ def _force(bf, grid, sp):
              _divergence(grid, fy[:, 1] + fy[:, 2]))]
     cols += _eirene(bf, MOM_EIRENE, sp) if bf.eirene else []
     cols += _atomic(bf, MOM_ATOMIC, sp)
-    cols += _cells(bf, MOM_FORCES + MOM_OTHER + MOM_GRAD + MOM_REST, sp,
-                   optional=("b2smdt_smo_bal",))
+    cols += _cells(bf, MOM_FORCES + MOM_OTHER + MOM_GRAD + _mom_rest(bf),
+                   sp, optional=("b2smdt_smo_bal",))
     t = _assemble("force", bf, fx[:, :1], fy[:, :1], [_flux("fmo_flua")],
                   cols, bf.cell("resmo", sp), ismom=True)
     t.ions = bf.cell_species("na")[:, sp].sum(axis=1) * grid.cvVol
@@ -404,7 +434,7 @@ def _totpress(bf, grid, sp):
                    "Friction and thermal forces (b2sigp_style 2)", FORCES),
               two / apll)]
     cols += [(t, c / apll) for t, c in _cells(
-        bf, MOM_OTHER + ("b2sigp_smogpgr_bal",) + MOM_REST, ions,
+        bf, MOM_OTHER + ("b2sigp_smogpgr_bal",) + _mom_rest(bf), ions,
         optional=("b2smdt_smo_bal",))]
     geom = np.zeros(g.nCv)
     ratio = 1.0 - apll[g.fc] / (apllf[:, None] + 1.0e-30)
@@ -469,7 +499,13 @@ def _heat_flux_terms(names, both):
 
 
 def _stel(bf):
-    """Electron energy of the atomic processes by part, all species."""
+    """Electron energy of the atomic processes by part, all species; in
+    older files without the parts (3.0), their sum by species."""
+    if not any(bf.has(k) for k in STEL) and bf.has("b2stel_she_bal"):
+        a = bf.cell_species("b2stel_she_bal") / MW
+        return [(Term("b2stel_she_bal", "Radiation, ionisation and "
+                      "recombination, %s" % sp, RADIATION), a[:, i])
+                for i, sp in enumerate(bf.species)]
     return [(_source(k), bf.cell(k, optional=True) / MW) for k in STEL]
 
 
@@ -485,7 +521,8 @@ def _elheat(bf, grid, sp):
     cols.append((_source("b2npht_shei_bal"),
                  -bf.cell("b2npht_shei_bal") / MW))
     cols += _cells(bf, ("b2stbr_phys_she_bal", "b2stbr_first_flight_she_bal",
-                        "b2shdt_she_bal"), scale=MW,
+                        "b2shdt_she_bal") +
+                   _old(("b2stbr_bas_she_bal",), bf), scale=MW,
                    optional=("b2shdt_she_bal",))
     cols += _stel(bf)
     return _assemble("elheat", bf, fx / MW, fy / MW,
@@ -507,7 +544,8 @@ def _ionheat(bf, grid, sp):
                         "b2sihs_exba_bal", "b2sihs_visa_bal",
                         "b2sihs_fraa_bal", "b2npht_shei_bal",
                         "b2stbr_phys_shi_bal", "b2stbr_first_flight_shi_bal",
-                        "b2shdt_shi_bal"), scale=MW,
+                        "b2shdt_shi_bal") +
+                   _old(("b2stbr_bas_shi_bal",), bf), scale=MW,
                    optional=("b2shdt_shi_bal",))
     return _assemble("ionheat", bf, fx / MW, fy / MW,
                      _heat_flux_terms(ION_FLUX, False), cols,
@@ -548,9 +586,11 @@ def _totheat_sources(bf):
                "b2sihs_divua_bal", "b2sihs_exbe_bal", "b2sihs_exba_bal",
                "b2sihs_visa_bal", "b2sihs_joule_bal", "b2sihs_fraa_bal"))
     cols += _part_names(c(("b2stbr_phys_she_bal",
-                           "b2stbr_first_flight_she_bal")), "electrons")
+                           "b2stbr_first_flight_she_bal") +
+                          _old(("b2stbr_bas_she_bal",), bf)), "electrons")
     cols += _part_names(c(("b2stbr_phys_shi_bal",
-                           "b2stbr_first_flight_shi_bal")), "ions")
+                           "b2stbr_first_flight_shi_bal") +
+                          _old(("b2stbr_bas_shi_bal",), bf)), "ions")
     cols += _part_names(c(("b2shdt_she_bal",), optional=("b2shdt_she_bal",)),
                         "electrons")
     cols += _part_names(c(("b2shdt_shi_bal",), optional=("b2shdt_shi_bal",)),
@@ -624,7 +664,8 @@ def _toten(bf, grid, sp):
              "b2sihs_visa_bal", "b2sihs_joule_bal", "b2sihs_fraa_bal",
              "b2stbr_phys_she_bal", "b2stbr_first_flight_she_bal",
              "b2stbr_phys_shi_bal", "b2stbr_first_flight_shi_bal",
-             "b2shdt_she_bal", "b2shdt_shi_bal")
+             "b2shdt_she_bal", "b2shdt_shi_bal") + \
+        _old(("b2stbr_bas_she_bal", "b2stbr_bas_shi_bal"), bf)
     for k in names:
         t = _source(k)
         if "_she_" in k:
@@ -637,15 +678,15 @@ def _toten(bf, grid, sp):
         cols += _both_eirene(bf)
     # kinetic energy of the ions
     fmo = [bf.face_species(n) for n in MOM_FLUX]
-    smom = [bf.cell_species(n, optional=n == "b2smdt_smo_bal")
-            for n in MOM_SOURCES]
-    group = list(MOM_GROUP)
+    mom = MOM_SOURCES + _old(("b2stbr_bas_smo_bal",), bf)
+    smom = [bf.cell_species(n, optional=n == "b2smdt_smo_bal") for n in mom]
+    group = list(MOM_GROUP) + [4] * (len(mom) - len(MOM_SOURCES))
     if bf.eirene:
         smom.append(sum(bf.raw(n).sum(axis=2) for n in MOM_EIRENE.values()))
         group.append(6)
-    fna = sum(bf.face_species(n, optional=True) for n in PART_FLUX)
+    fna = sum(bf.face_species(n, optional=True) for n in _part_flux(bf))
     spart = sum(bf.cell_species(n, optional=n == "b2scdt_sna_bal")
-                for n in PART_SOURCES)
+                for n in PART_SOURCES + _old(("b2stbr_bas_sna_bal",), bf))
     spart_eir = np.zeros((g.nCv, ns))
     if bf.eirene:
         spart_eir = sum(bf.raw(n).sum(axis=2) for n in (

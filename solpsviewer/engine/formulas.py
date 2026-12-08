@@ -750,6 +750,7 @@ def _flux(names, nz, face, density, comp, texts, desc):
     """A face flux brought to the cells through the face density
     (intflux): one component, per species when nz is NS."""
     def f(r):
+        r.need(face)
         a, d = getattr(r, face), _DENSITY[density](r)
         if nz == NS:
             return _per_species(r, lambda s: _intflux(r, a[:, :, s],
