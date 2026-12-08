@@ -141,6 +141,8 @@ def prepare(argv=None):
 
 
 def main(argv=None):
+    import faulthandler
+    faulthandler.enable()   # a crash of Qt, VTK, ... says where it was
     args = prepare(argv)
     if isinstance(args, int):
         return args

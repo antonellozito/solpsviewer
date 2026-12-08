@@ -216,14 +216,31 @@ def problems(gui, extra=()):
     return found
 
 
-def missing_qt_libraries(library_path=None):
-    """System libraries that the Qt of PySide6 needs for windows and that
-    the library loader cannot find (Linux, from ldd, with library_path as
-    LD_LIBRARY_PATH; the current one if None)."""
+def _ldd(path, env=None):
+    """[(name, path or None)] of the libraries the system loader finds for
+    the library path (None: not found)."""
+    import subprocess
+    try:
+        out = subprocess.run(["ldd", path], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, env=env,
+                             universal_newlines=True, timeout=60).stdout
+    except Exception:
+        return []
+    found = []
+    for line in out.splitlines():
+        words = line.split()
+        if len(words) >= 3 and words[1] == "=>":
+            found.append((words[0], None if words[2] == "not" else words[2]))
+    return found
+
+
+def qt_dependencies(library_path=None):
+    """[(name, path or None)] of the system libraries that the Qt of
+    PySide6 links for windows (Linux, from ldd, with library_path as
+    LD_LIBRARY_PATH; the current one if None); [] elsewhere."""
     if not sys.platform.startswith("linux") or shutil.which("ldd") is None:
         return []
     import importlib.util
-    import subprocess
     try:
         spec = importlib.util.find_spec("PySide6")
         root = os.path.join(list(spec.submodule_search_locations)[0], "Qt")
@@ -232,21 +249,69 @@ def missing_qt_libraries(library_path=None):
     env = dict(os.environ)
     if library_path is not None:
         env["LD_LIBRARY_PATH"] = library_path
-    missing = []
+    found = {}
     for pattern in ("plugins/platforms/libqxcb.so", "lib/libQt6XcbQpa.so.*",
                     "lib/libQt6Gui.so.*", "lib/libQt6Widgets.so.*"):
         for path in glob.glob(os.path.join(root, pattern)):
+            for name, where in _ldd(path, env):
+                found.setdefault(name, where)
+    return list(found.items())
+
+
+def missing_qt_libraries(library_path=None):
+    """System libraries that the Qt of PySide6 needs for windows and that
+    the library loader cannot find (qt_dependencies)."""
+    return [name for name, where in qt_dependencies(library_path)
+            if where is None]
+
+
+# the libraries loaded by preload_qt_libraries, for the window probe too,
+# and the families it loads: the X client and keyboard libraries, whose
+# members must come from one version and which the Python itself never
+# needs (its libz, libexpat, libstdc++, ... stay its own)
+PRELOADED = []
+X_FAMILIES = ("libxkbcommon", "libxcb", "libX", "libSM.", "libICE.")
+
+
+def preload_qt_libraries():
+    """Linux: the X libraries of the Qt windows (X_FAMILIES) that the
+    library folder of this Python also holds (a conda Python), loaded first
+    from where the system loader finds them for Qt. Such a Python searches
+    its folder (the RPATH of python) before the library path for every
+    library without a search path of its own: a system library of Qt
+    (libxkbcommon-x11) could otherwise get the copy of the folder of
+    another one (libxkbcommon) of another version, and Qt crashes at its
+    start. Each is loaded after the ones of these it needs itself."""
+    if PRELOADED or not sys.platform.startswith("linux"):
+        return
+    own = []
+    for top in (os.path.dirname(os.path.dirname(os.path.realpath(
+            sys.executable))), sys.base_prefix, sys.prefix):
+        lib = os.path.realpath(os.path.join(top, "lib"))
+        if os.path.isdir(lib) and lib not in own:
+            own.append(lib)
+    shadowed = {}
+    for name, where in qt_dependencies():
+        mine = where and os.path.realpath(where)
+        if mine and name.startswith(X_FAMILIES) and \
+                any(os.path.exists(os.path.join(d, name)) for d in own) and \
+                not any(mine.startswith(d + os.sep) for d in own):
+            shadowed[name] = where
+    needs = dict((name, [n for n, _ in _ldd(where)
+                         if n in shadowed and n != name])
+                 for name, where in shadowed.items())
+    import ctypes
+    left = sorted(shadowed)
+    while left:
+        ready = [n for n in left if not set(needs[n]) & set(left)] or \
+            list(left)
+        for name in ready:      # all of a cycle as they come
+            left.remove(name)
+            PRELOADED.append(shadowed[name])
             try:
-                out = subprocess.run(["ldd", path], stdout=subprocess.PIPE,
-                                     stderr=subprocess.DEVNULL, env=env,
-                                     universal_newlines=True,
-                                     timeout=60).stdout
-            except Exception:
-                continue
-            for line in out.splitlines():
-                if "not found" in line and line.split()[0] not in missing:
-                    missing.append(line.split()[0])
-    return missing
+                ctypes.CDLL(shadowed[name])
+            except OSError:
+                pass
 
 
 def own_qt_plugins():
@@ -277,7 +342,9 @@ def window_problem():
     import subprocess
     own_qt_plugins()
     try:
-        r = subprocess.run([sys.executable, "-I", "-c", _PROBE],
+        probe = ("import ctypes; [ctypes.CDLL(p) for p in %r]; "
+                 % PRELOADED if PRELOADED else "") + _PROBE
+        r = subprocess.run([sys.executable, "-I", "-c", probe],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                            universal_newlines=True, timeout=120)
     except Exception as err:
@@ -389,6 +456,8 @@ def check(gui):
     """Re-exec under $PYTHON if needed, provide missing Qt system libraries,
     then stop on any missing module."""
     reexec_with_session_python()
+    if gui:
+        preload_qt_libraries()
     found = problems(gui)
     provide_qt_libraries(found)
     if found:

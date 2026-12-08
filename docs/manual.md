@@ -48,6 +48,8 @@ the runs folder.
   since Qt 6.5, ...) solpsviewer fetches by itself at its first start,
   prebuilt from conda-forge, into `qtlibs/lib` of its Python (else
   `~/.local/share/solpsviewer/qtlibs/lib`), used by solpsviewer only.
+  With a conda Python, the X libraries Qt uses are loaded first from
+  where Qt finds them, not from the library folder of that Python.
 - For the `IMAS` tab only: an IMAS environment (`IMAS_VERSION` and
   `AL_VERSION`, as `install_imas` of SOLPS-ITER or an IMAS module sets them)
   and a Python with IMAS-Python (2 or later) and `imas_core`: the Python of

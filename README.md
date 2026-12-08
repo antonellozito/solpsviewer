@@ -71,7 +71,10 @@ micromamba, no root), into `qtlibs/lib` of its Python (else, when that
 Python cannot be written to, `~/.local/share/solpsviewer/qtlibs/lib`), and
 uses them for itself only: nothing in the environment of the user changes.
 Without internet access it says which ones to install with the package
-manager of the system.
+manager of the system. With a conda Python (miniforge, ...), whose own
+library folder holds other versions of the X libraries, solpsviewer loads
+the X libraries Qt uses from where Qt finds them before anything else, so
+that Qt does not mix two versions (a crash at its start).
 
 Devices named at the installation get their experimental data libraries
 installed alongside, into the same Python (as `install_solpsviewer AUG`):
