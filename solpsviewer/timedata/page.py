@@ -1,11 +1,12 @@
 """The page of the Run tracing tab in the quantity column: the tabs Time
-traces, Profiles and Chords (each with its files only); for the time
-traces what is shown with them (mean and standard deviation, rolling or
-batch means) and the place chosen on the plot, for the profiles and the
-chords the frames shown (as in Run movies, with Show all); in each tab
-the table of its quantities (a species menu in its title), what is shown,
-its plot; the chords their set, a tab per chord and the line integrals or
-averages against the chord number and in time."""
+traces, Profiles, Chords, the tallies and Residuals (each with its files
+only); for the time traces what is shown with them (mean and standard
+deviation, rolling or batch means) and the place chosen on the plot, for
+the profiles and the chords the frames shown (as in Run movies, with Show
+all); in each tab the table of its quantities (a species menu in its
+title), what is shown, its plot; the chords their set, a tab per chord and
+the line integrals or averages against the chord number and in time; the
+residuals with or without the inner iterations."""
 
 import html
 import re
@@ -28,11 +29,14 @@ TABS = (("Time traces", "trace", "Time traces of b2time.nc: values at the "
         ("Chords", "chord", "Profiles along the chords of the *.chords "
          "files of the run (b2chords.nc, eirenechords.nc), their line "
          "integrals and averages in time"),
-        ("Volume tallies", "vtally", "Time traces of b2tallies.nc by "
+        ("Vol. tallies", "vtally", "Time traces of b2tallies.nc by "
          "volume region: averages, sources, atomic processes, energy "
          "terms, residuals"),
-        ("Surface tallies", "stally", "Time traces of b2tallies.nc by face "
-         "region: the fluxes through its faces"))
+        ("Surf. tallies", "stally", "Time traces of b2tallies.nc by face "
+         "region: the fluxes through its faces"),
+        ("Residuals", "residual", "The norms of the residuals of the "
+         "equations B2.5 solves (b2ftrace), at each time step or at each "
+         "inner iteration"))
 TRACES = ("trace", "vtally", "stally")  # time traces: the Show menu
 ROWS = MOVIE_ROWS                   # rows of a table: as in Run movies
 HINT = "Choose a quantity in the table"
@@ -271,6 +275,64 @@ class Part(QtWidgets.QWidget):
             self.view.apply_theme()
 
 
+class ResidualPart(Part):
+    """The Residuals tab: the equations in the table (no groups), whether
+    the inner iterations of the time steps are shown (inner()); log y at
+    first."""
+
+    def __init__(self, title, what, settings, parent=None):
+        super().__init__(title, what, settings, parent)
+        self.inner_box = QtWidgets.QCheckBox("Show inner iterations")
+        self.inner_box.setChecked(True)
+        self.inner_box.setToolTip("The residuals of every inner iteration "
+                                  "of the time steps (between the steps), "
+                                  "else only the last of each time step")
+        top = QtWidgets.QHBoxLayout()
+        top.addWidget(self.inner_box)
+        top.addStretch(1)
+        self.lay.insertLayout(0, top)
+        self.view.options.logy.setChecked(True)
+        self.view.options.xaxes = False
+
+        self.tree.setRootIsDecorated(False)
+
+    def inner(self):
+        return self.inner_box.isChecked()
+
+    def set_items(self, items, keep=False, always=()):
+        """The equations, one row each (no group)."""
+        self.tree.clear()
+        for q in items:
+            item = QtWidgets.QTreeWidgetItem([q.text, q.label])
+            item.setToolTip(0, q.text)
+            item.setToolTip(1, q.label)
+            item.setData(0, Qt.UserRole, q)
+            self.tree.addTopLevelItem(item)
+        self.clear()
+
+    def items(self):
+        return [(it, it.data(0, Qt.UserRole)) for it in (
+            self.tree.topLevelItem(i)
+            for i in range(self.tree.topLevelItemCount()))]
+
+    def _clicked(self, item, *_):
+        """An equation: plot it, or clear the plot if it is the one
+        plotted."""
+        if not self._new_click(item):
+            return
+        q = item.data(0, Qt.UserRole)
+        if q is self.current:
+            self.clear()
+            self.chosen.emit(None)
+        elif q is not None:
+            self.current = q
+            self.chosen.emit(q)
+
+    def apply_theme(self):
+        if self.view.draw is not None:
+            self.view.apply_theme()
+
+
 class ChordPart(Part):
     """The Chords tab: the set of chords over the table; under it, as in
     the Chords section of the plots, a tab per chord of the set (numbered
@@ -366,6 +428,8 @@ class TracingPage(QtWidgets.QWidget):
         self.tabs = QtWidgets.QTabBar()
         self.tabs.setExpanding(True)
         self.tabs.setDrawBase(True)
+        # longer names than the row over them: less padding
+        self.tabs.setProperty("compact", True)
         for i, (text, _, tip) in enumerate(TABS):
             self.tabs.addTab(text)
             self.tabs.setTabToolTip(i, tip)
@@ -383,7 +447,8 @@ class TracingPage(QtWidgets.QWidget):
             "chord": ChordPart("Chord quantity", "chord quantity",
                                settings),
             "vtally": Part("Volume tally", "volume tally", settings),
-            "stally": Part("Surface tally", "surface tally", settings)}
+            "stally": Part("Surface tally", "surface tally", settings),
+            "residual": ResidualPart("Equation", "residual", settings)}
         for k in TRACES:
             self.parts[k].view.options.xaxes = False
         # the tabs and the rows of the frames or of the time traces: over
@@ -429,6 +494,7 @@ class TracingPage(QtWidgets.QWidget):
             part.setVisible(k == key)
         self.trace_box.setVisible(key in TRACES)
         self.show_all.setVisible(key not in TRACES)     # the profiles
+        self.frames.setVisible(key != "residual")       # no frames
         self.frames.play.setChecked(False)
         self.changed.emit()
 

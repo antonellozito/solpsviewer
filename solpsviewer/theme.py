@@ -135,8 +135,8 @@ def stylesheet(font=""):
              title="font-size: %s;" % (font or "%.2fpt" % (
                  base if base > 0 else 13.0)),
              gap=round(0.9 * size),     # under a group title
-             **{"px%d" % n: max(round(n * k), 1) for n in (2, 3, 4, 6, 7, 12,
-                                                           14, 16, 24)})
+             **{"px%d" % n: max(round(n * k), 1) for n in (2, 3, 4, 6, 7, 8,
+                                                           12, 14, 16, 24)})
     return """
 QMainWindow, QWidget {{ background-color: {panel}; color: {text}; {font} }}
 QLabel, QCheckBox {{ background-color: transparent; color: {text}; }}
@@ -151,6 +151,7 @@ QTabBar::tab {{ background-color: {tab}; color: {text};
     border: 1px solid {border}; border-bottom: 0px; padding: {px3}px {px14}px;
     margin-right: {px2}px; border-top-left-radius: 4px;
     border-top-right-radius: 4px; font-weight: bold; {title} }}
+QTabBar[compact="true"]::tab {{ padding: {px3}px {px8}px; }}
 QTabBar::tab:selected {{ background-color: {control}; }}
 QTabBar::tab:disabled {{ color: {disabled_text}; }}
 QLineEdit, QPlainTextEdit, QTableView, QTableWidget, QTreeView,

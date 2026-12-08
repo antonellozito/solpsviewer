@@ -22,7 +22,9 @@ from .chords import AMU, GROUPS as CHORD_GROUPS, TRIANGLES, ChordFile, \
 from .files import B2TIME, TALLIES, latest, netcdf4
 from .marks import Marks, hit
 from .page import TracingPage
+from .residuals import TRACE, Residuals
 from .tallies import SURFACE, VOLUME, WHOLE, Tallies
+from .. import runstate
 
 ERRORS = (OSError, RuntimeError, KeyError, ValueError, IndexError)
 NEED = {"trace": "No b2time.nc of the latest run in the run directory",
@@ -32,6 +34,7 @@ NEED = {"trace": "No b2time.nc of the latest run in the run directory",
 NEED["profile"] = NEED["trace"]
 NEED["vtally"] = NEED["stally"] = "No b2tallies.nc of the latest run in " \
     "the run directory"
+NEED["residual"] = "No b2ftrace of the latest run in the run directory"
 TALLY = {"vtally": "v", "stally": "f"}  # the tabs of the tallies: regions
 CHORD_TABLE = [g for g, _ in CHORD_GROUPS] + [TRIANGLES]  # always shown
 WHOLE_LINK = "<a href='%s'>the whole plasma</a>" % WHOLE
@@ -59,6 +62,7 @@ class RunTracing:
         self.profile_place = None       # of the profiles
         self.profile_shapes = None      # their places on the plot
         self.tallies = None             # Tallies
+        self.residuals = None           # Residuals (b2ftrace)
         self.tally_place = {"vtally": None, "stally": None}
         self.chord = None               # the chord clicked (1 ...)
         self._pressed = None            # where the mouse was pressed
@@ -79,6 +83,8 @@ class RunTracing:
         page.parts["vtally"].where.linkActivated.connect(
             lambda place: self.choose_tally_place("vtally", place))
         page.trace_box.changed.connect(self.redraw)
+        page.parts["residual"].inner_box.toggled.connect(
+            lambda *_: self.redraw())
         tab.species_known.connect(self.redraw)
         for name, slot in (("button_press_event", self._press),
                            ("button_release_event", self._release),
@@ -87,13 +93,14 @@ class RunTracing:
 
     def ok(self):
         return self.b2time is not None or bool(self.chords) or \
-            self.tallies is not None
+            self.tallies is not None or self.residuals is not None
 
     def close(self):
         for f in [self.b2time, self.tallies] + list(self.chords.values()):
             if f is not None:
                 f.close()
         self.b2time, self.chords, self.tallies = None, {}, None
+        self.residuals = None
 
     # ----------------------------------------------------------------- run
     def set_run(self, run):
@@ -112,8 +119,18 @@ class RunTracing:
                                 "netCDF4"]
         else:
             paths, notes = latest(run.rundir, run.state[0])
+        # b2ftrace (text): found as the movie files, no netCDF4 needed
+        for name, (path, why) in runstate.movies(
+                run.rundir, run.state[0], (TRACE,)).items():
+            paths[name] = path
+            if why:
+                del paths[name]
+                notes.append(why)
         for name, path in paths.items():
             try:
+                if name == TRACE:
+                    self.residuals = Residuals(path)
+                    continue
                 if name == B2TIME:
                     self.b2time = B2Time(path)
                     self.b2time.set_geometry(
@@ -149,6 +166,8 @@ class RunTracing:
         page.trace_box.set_frames(max(len(b.times) if b else 1,
                                       len(tl.times) if tl else 1))
         page.parts["chord"].set_items([], always=CHORD_TABLE)   # a click
+        rs = self.residuals
+        page.parts["residual"].set_items(rs.items if rs else [])
         times = {B2TIME: b.times} if b else {}
         if tl is not None:
             times[TALLIES] = tl.times
@@ -157,10 +176,10 @@ class RunTracing:
         self._fill_sets()
         have = {"trace": b is not None, "profile": b is not None,
                 "chord": bool(self.chords), "vtally": tl is not None,
-                "stally": bool(faces)}
-        self.why = "\n".join(["no b2time.nc, b2chords.nc, eirenechords.nc "
-                              "or b2tallies.nc of the latest run in the run "
-                              "directory"] +
+                "stally": bool(faces), "residual": rs is not None}
+        self.why = "\n".join(["no b2time.nc, b2chords.nc, eirenechords.nc, "
+                              "b2tallies.nc or b2ftrace of the latest run "
+                              "in the run directory"] +
                              notes)
         page.set_tabs({k: "" if have[k] else "\n".join([NEED[k]] + notes)
                        for k in have})
@@ -287,6 +306,9 @@ class RunTracing:
                 self._tally(part, item, key)
             elif key == "chord":
                 self._chord(part, item)
+            elif key == "residual":
+                self._mark(None)
+                self._residual(part, item)
             elif self.b2time is not None:
                 self._profiles(part, item)
             else:
@@ -638,6 +660,46 @@ class RunTracing:
         part.view.set_figure(draw, header, rows, name=item.label + "_" +
                              item.place)
         part.show_plot(True, text)
+
+    # ---------------------------------------------------------- residuals
+    def _residual(self, part, item):
+        """The residual chosen of b2ftrace against the time step (a curve
+        per species, or their sum), with the inner iterations or not."""
+        rs = self.residuals
+        if item is None or rs is None:
+            part.clear()
+            return
+        inner = part.inner()
+        cols, species, each = self._species(part, item, rs.ns)
+        curves = [(name, rs.values(item, c, inner)) for name, c in each] \
+            if each is not None else [("", rs.values(item, cols, inner))]
+        title = "Residual of the " + item.title(species)[:1].lower() + \
+            item.title(species)[1:]
+        one = len(curves) == 1
+        steps = (rs.step.min(), rs.step.max())
+
+        def draw(ax, options):
+            ax.set_title(title, fontsize="medium")
+            for name, (x, y) in curves:
+                ax.plot(x, y, label=name or "Residual",
+                        marker="o" if len(x) == 1 else None)
+            if not one:
+                ax.legend(fontsize="small")
+            if steps[-1] > steps[0]:    # the first to the last time step
+                ax.set_xlim(steps[0], steps[-1])
+            ax.set_xlabel("time step" + (" (inner iterations between)"
+                                         if inner and rs.inner() else ""))
+            ax.set_ylabel("norm of the residual")
+        x = curves[0][1][0]
+        header = ["time step"] + ["%s residual" % (name.lower() or "the")
+                                  for name, _ in curves]
+        rows = [list(r) for r in zip(x, *(y for _, (_, y) in curves))]
+        part.view.set_figure(draw, header, rows, name=item.name)
+        last = ", ".join("%s%.4g" % (name + " " if name else "", y[-1])
+                         for name, (_, y) in curves)
+        part.show_plot(True, "Last: %s (%d rows%s)" % (
+            last, len(rs.step), ", inner iterations" if rs.inner() else
+            ""))
 
     def choose_profile_place(self, place):
         """The profiles of a place of the plot in the table, the same
