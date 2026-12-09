@@ -125,8 +125,8 @@ class DeviceHost:
         fni, ft3d, ...; index: B2.5 face number - 1) or None}; targets the
         faces of the grid targets (guitface), a list of dicts as
         model.TargetFaces with R, Z (the middles of the faces) and ends
-        ((n, 2, 2) R, Z of both ends of each face) added, or None (a
-        b2pl.exe without guitface or guifgeom)."""
+        ((n, 2, 2) R, Z of both ends of each face) added, or None (no
+        faces or no targets in the run)."""
         keys = [("faces", n) for n in names] + [("tfaces", ""),
                                                 ("faces", "")]
 

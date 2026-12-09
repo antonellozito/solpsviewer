@@ -239,8 +239,7 @@ Fortran kernels and the SOLPS-ITER installation.
   stays usable meanwhile.
 - `Recent runs` lists the runs opened with the SOLPS-ITER installation
   (`$SOLPSTOP`; standalone the runs opened before), kept in a file of the
-  temporary folder (the list of a SOLPS-ITER session of earlier versions is
-  taken over once).
+  temporary folder.
   Nothing else is saved.
 
 ## The GUI

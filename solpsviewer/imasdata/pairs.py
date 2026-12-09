@@ -197,7 +197,7 @@ def charge(name):
 def build_fluxes(t, inventory, species, faces_ok, eirene):
     """Face fluxes of edge_transport, sources of edge_sources (cell pairs,
     per volume), wall fluxes of the wall IDS, added to Table t.
-    faces_ok: the run's b2pl.exe sends face arrays (guiface)."""
+    faces_ok: the engine gives the face arrays of the run (guiface)."""
     sp = {_key(s): k for k, s in enumerate(species)}
     tr = (inventory or {}).get("transport")
     if tr:

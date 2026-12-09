@@ -128,21 +128,13 @@ def is_solpstop(path):
 
 class Recent:
     """The runs opened with the SOLPS-ITER installation ($SOLPSTOP), newest
-    first. The list of a SOLPS-ITER session (SOLPS_SESSION) of earlier
-    versions is taken over once."""
+    first."""
 
     def __init__(self):
         self.mine = []
         top = os.environ.get("SOLPSTOP", "")
         self.path = os.path.join(_folder(), "runs-" + _key(
             os.path.realpath(top) if top else "none"))
-        sid = os.environ.get("SOLPS_SESSION", "")
-        if sid and not os.path.exists(self.path):
-            try:
-                with open(os.path.join(_folder(), "runs-" + _key(sid))) as f:
-                    _write(self.path, f.read())
-            except OSError:
-                pass
 
     def runs(self):
         try:

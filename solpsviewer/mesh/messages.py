@@ -1,4 +1,4 @@
-"""What b2plot sends of the grid (gui_data.F), as decoded messages with
+"""The grid as the decoded messages of the engine, with
 float64 values: GEOMETRY, the overlays (OVERLAY_BEGIN, LINE, POLYLINE,
 OVERLAY_END), PSIMAP, TRIMESH, FACEGEOM and TARGETFACES."""
 

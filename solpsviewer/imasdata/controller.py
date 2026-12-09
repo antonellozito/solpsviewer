@@ -316,7 +316,7 @@ class ImasTab:
 
     # ---------------------------------------------------------- run side
     def _known(self):
-        """The cell quantities of the run's b2pl.exe (its catalogue)."""
+        """The cell quantities of the run (the catalogue of the engine)."""
         return {n.strip() for n, _, _ in dict(self.run.catalog).get(
             "Matrix quantities", [])}
 
@@ -343,7 +343,7 @@ class ImasTab:
 
     def _need_faces(self, names, then):
         """Call then() once the run's face arrays (and the faces: GEOM) are
-        here; none asked from a b2pl.exe without guiface."""
+        here; none asked from an engine without face arrays."""
         if not self._faces_ok():
             for n in names:
                 self.arrays.setdefault(n, None)
