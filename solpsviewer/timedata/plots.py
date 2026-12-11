@@ -104,7 +104,7 @@ def time_trace(t, curves, key, window, title, unit, at=None):
         ax.yaxis.set_major_locator(MaxNLocator("auto",
                                                steps=[1, 2, 5, 10]))
         ax.yaxis.set_major_formatter(ShortLabels())
-        ax.set_xlabel("time (s)")
+        ax.set_xlabel("Time (s)")
         ax.set_ylabel(math_unit(unit))
     if phase:
         header = ["time (s)"] + ["%s (%s)" % (name(label, MEANS[key]).lower(),
@@ -205,7 +205,7 @@ def trace(t, y, box, title, unit):
         ax.ticklabel_format(axis="x", style="sci", scilimits=(-2, 4))
         if means is not None or key in RANGE:
             ax.legend(fontsize="small")
-        ax.set_xlabel("time (s)")
+        ax.set_xlabel("Time (s)")
         ax.set_ylabel(math_unit(unit))
     if means is not None:
         header = ["time (s)", "%s (%s)" % (MEANS[key].lower(), unit)]

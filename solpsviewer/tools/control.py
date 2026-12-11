@@ -1050,7 +1050,8 @@ class Tools:
         chordplots.fresh_limits(view, key)
         view.set_figure(
             chordplots.traces_draw(name, t, curves, t_of(tb.position()),
-                                   key, units[key == "average"], tname),
+                                   key, units[key == "average"],
+                                   "Time (s)" if times else tname),
             header, rows, kind="line",
             name="chords_%s_in_time_%s" % (key, what))
 

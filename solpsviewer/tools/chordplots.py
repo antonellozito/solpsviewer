@@ -102,7 +102,7 @@ def species_sums_draw(title, series, key, unit):
     return draw
 
 
-def traces_draw(title, t, curves, t_now, key, unit, xlabel="time (s)"):
+def traces_draw(title, t, curves, t_now, key, unit, xlabel="Time (s)"):
     """draw(ax, options) of the line integrals or averages (key) of the
     chords in time: curves [(label, values at t)], a curve each, the time
     shown dashed (another time only moves it)."""
