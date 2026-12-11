@@ -1,12 +1,16 @@
-"""Smooth movies of the 2D tab: on Play, every position of the slider is
-drawn once (its frames read by b2plot, the plot drawn as for one frame)
-and kept as an image of the canvas with what the sections of the tools
-showed for it (chords, statistics: shown with it); the movie then shows
-these images at the frame rate. They are kept while nothing that changes
-the plot changes (quantities, options, view, layers, window size, run).
-When all of them do not fit in the memory free, a buffer of as many as
-fit: the next ones drawn first, then refilled ahead of the one shown
-while the movie plays (those played dropped)."""
+"""Smooth movies of the 2D tab: on Play, every position played (Play
+frames of the time box) is drawn once (its frames read by b2plot, the
+plot drawn as for one frame) and kept as an image of the canvas with what
+the sections of the tools showed for it (chords, statistics: shown with
+it); the movie then shows these images at the frame rate. They are kept
+while nothing that changes the plot changes (quantities, options, view,
+layers, window size, run). When all of them do not fit in the memory
+free, a buffer of as many as fit: the next ones drawn first, then refilled
+ahead of the one shown while the movie plays (those played dropped). The
+tracers are not in the images: they keep moving over the image shown, in
+the field of its frame (kept with it); Save movie draws them in. With
+the 3D view on, no images: the frames are read and drawn one by one and
+the 3D view follows them; Save movie records the 3D view (movie3d)."""
 
 import json
 import re
@@ -15,7 +19,8 @@ import subprocess
 import numpy as np
 
 from ..qt import QtCore, QtWidgets, Qt
-from . import moviefile, state
+from ..tools.tracers import FRAME
+from . import movie3d, moviefile, state
 
 SHARE = 0.5                     # of the memory available, for the images
 PRIME = 30                      # images drawn before a buffered movie plays
@@ -51,7 +56,8 @@ def budget():
     the memory available when Play is pressed (2 GB if not known)."""
     free = available()
     return int(SHARE * free) if free else 2 * 2 ** 30
-LIVE = ("time_box.pos", "time_box.play", "time_box.fps", "time_box.loop")
+LIVE = ("time_box.pos", "time_box.play", "time_box.fps", "time_box.loop",
+        "time_box.play_")      # the positions played: images kept
 
 
 class MovieFrames:
@@ -60,6 +66,7 @@ class MovieFrames:
     def __init__(self, tab):
         self.tab = tab
         self.images, self.snaps, self.key = {}, {}, None
+        self.fields = {}                # tracer field of each image
         self.todo, self.back = [], None
         self.done = None                # after the images: write a file
         self.capacity = None            # images at most (None: all)
@@ -99,7 +106,11 @@ class MovieFrames:
         key = self._key()
         if key != self.key:
             self.images, self.snaps, self.key = {}, {}, key
-        positions = tb.positions()
+            self.fields = {}
+        if done is None and tab.mode3d.on():
+            return False                # the 3D view follows the frames
+            #                             read and drawn one by one
+        positions = tb.played()
         w, h = tab.canvas.get_width_height(physical=True)
         frame, cap = w * h * 4, budget()
         self.capacity, self.filling = None, False
@@ -108,10 +119,11 @@ class MovieFrames:
         if fit < (len(positions) if done is not None else LEAST):
             tab.status.emit("Too many frames to draw beforehand (%.1f GB, "
                             "%.1f GB of memory free for them): the movie "
-                            "is %s" % (len(positions) * frame / 2 ** 30,
-                                       cap / 2 ** 30, "not saved" if done
-                                       is not None else "played as the "
-                                       "frames are read"))
+                            "is %s; fewer with Play frames (every k-th)" % (
+                                len(positions) * frame / 2 ** 30,
+                                cap / 2 ** 30, "not saved" if done
+                                is not None else "played as the "
+                                "frames are read"))
             return False
         if done is None:                # Play: from the first images on
             self.capacity = min(fit, len(positions))
@@ -134,19 +146,20 @@ class MovieFrames:
         """The positions in the order they are played from the one shown
         (around again with Loop)."""
         tb = self.tab.time_box
-        ps = tb.positions()
-        i = ps.index(tb.pos.value()) if tb.pos.value() in ps else 0
+        ps = tb.played()
+        i = ps.index(tb.play_start())
         return ps[i:] + (ps[:i] if tb.loop.isChecked() else [])
 
     def _trim(self, ahead):
         """Only the images of the buffer kept, the next ones to play (all
         of them where they all fit)."""
-        if self.capacity >= len(self.tab.time_box.positions()):
+        if self.capacity >= len(self.tab.time_box.played()):
             return
         keep = set(ahead[:self.capacity])
         for p in [p for p in self.images if p not in keep]:
             del self.images[p]
             self.snaps.pop(p, None)
+            self.fields.pop(p, None)
 
     def cancel(self):
         """Pause while the images are drawn or the buffer refilled."""
@@ -173,7 +186,7 @@ class MovieFrames:
     def _next(self):
         tb = self.tab.time_box
         if not self.todo:
-            n = len(tb.positions())
+            n = len(tb.played())
             self.tab.status.emit(
                 "Movie ready: %d frames" % len(self.images) if not
                 self.capacity else "Movie playing: %d of %d frames drawn, "
@@ -210,19 +223,23 @@ class MovieFrames:
         tab.plot.fast_draw(blit=False)      # only what changes, not shown
         self.images[p] = tab.canvas.copy_from_bbox(tab.figure.bbox)
         self.snaps[p] = tab.tools.snapshot()
+        t = tab.plot.tracers2d          # the tracers: not in the image,
+        self.fields[p] = t.drawn if t is not None else None  # its field
         self.todo.pop(0)
         if self.filling:                # the image and tools shown back
             shown = tb.pos.value()
             if shown in self.images:
                 tab.canvas.restore_region(self.images[shown])
+                if tab.plot.tracers2d is not None:  # they go on over it
+                    tab.plot.tracers2d.redrawn(None)
             tab.tools.hold(False)
             if self.snaps.get(shown) is not None:
                 tab.tools.show_snapshot(self.snaps[shown])
             self._fill.start()
             return
         tab.tools.hold(False)
-        n = len(tb.positions()) if not self.capacity else min(
-            PRIME, len(tb.positions()))
+        n = len(tb.played()) if not self.capacity else min(
+            PRIME, len(tb.played()))
         tab.status.emit("Preparing the movie: %d of %d frames drawn, then "
                         "played at %d fps" % (len(self.images), n,
                                               tb.fps.value()))
@@ -248,8 +265,9 @@ class MovieFrames:
 
     def save(self, path=None):
         """Save movie: the file (and its format) asked unless path is
-        given, the images drawn first where missing, then written at the
-        frame rate. Returns the path or None."""
+        given, the images of the positions played (Play frames) drawn
+        first where missing, then written at the frame rate (with the 3D
+        view on, the 3D view of each). Returns the path or None."""
         tab, tb = self.tab, self.tab.time_box
         exts = [e for e, _ in moviefile.formats()]
         if path is None:
@@ -262,6 +280,8 @@ class MovieFrames:
         if "." + path.rsplit(".", 1)[-1].lower() not in exts:
             path += exts[0]
         tb.play.setChecked(False)
+        if tab.mode3d.on() and tab.mode3d.view is not None:
+            return movie3d.save(tab, path)      # the 3D view shown
         self.path = path
         ready = self.prepare(done=self._write)
         if ready is True:
@@ -271,22 +291,42 @@ class MovieFrames:
         return path
 
     def _write(self):
-        """The images of all positions written to the movie file."""
+        """The images of all positions played written to the movie file
+        (with loop on, LOOPS times in a row); with tracers each image
+        repeated to make about 30 frames a second while the tracers move
+        over it, as on the screen (from a steady state of the first
+        frame, going on from one repetition to the next)."""
         tab, tb = self.tab, self.tab.time_box
-        frames = [np.asarray(memoryview(self.images[p]))
-                  for p in tb.positions() if p in self.images]
-        if not frames:
+        ps = [p for p in tb.played() if p in self.images]
+        if not ps:
             return
+        loops = moviefile.LOOPS if tb.loop.isChecked() else 1
+        seq = ps * loops
+        fps, steps = tb.fps.value(), 1
+        t = tab.plot.tracers2d
+        moving = t is not None and t.valid and t.live and \
+            t.tails.axes is not None
+        if moving:
+            steps = max(1, int(round(1.0 / (FRAME * fps))))
+            frames = t.film([(self.images[p], self.fields.get(p))
+                             for p in seq], steps)
+        else:
+            frames = (np.asarray(memoryview(self.images[p])) for p in seq)
         QtWidgets.QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            moviefile.write(self.path, frames, tb.fps.value())
+            n = moviefile.write(self.path, frames, fps * steps)
         except (OSError, ValueError) as err:
             tab.status.emit("Cannot write the movie: %s" % err)
             return
         finally:
             QtWidgets.QApplication.restoreOverrideCursor()
-        tab.status.emit("Movie written to %s (%d frames, %d fps)"
-                        % (self.path, len(frames), tb.fps.value()))
+            if moving:                  # the canvas: its frame again
+                tab.canvas.draw_idle()
+        tab.status.emit("Movie written to %s (%d frames, %d fps%s%s)" % (
+            self.path, n, fps * steps, "; each of the %d positions %d "
+            "times, the tracers moving" % (len(ps), steps) if moving
+            else "", "; the movie %d times (loop)" % loops if loops > 1
+            else ""))
 
     def show(self, p, check=False):
         """The image of position p on the canvas; False if there is none
@@ -303,6 +343,8 @@ class MovieFrames:
         canvas.blit(self.tab.figure.bbox)
         if canvas.held:
             canvas.setUpdatesEnabled(False)
+        if self.tab.plot.tracers2d is not None:     # over it, in its field
+            self.tab.plot.tracers2d.redrawn(self.fields.get(p))
         if self.snaps.get(p) is not None:
             self.tab.tools.show_snapshot(self.snaps[p])
         return True

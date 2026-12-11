@@ -605,7 +605,8 @@ class CameraTool:
 
     def export_frames(self, window, path=None):
         """Export frames: the image with the camera of a window of every
-        position of the movie slider (the quantity shown in Run movies),
+        position played (Play frames) of the movie slider (the quantity
+        shown in Run movies),
         as netCDF with the times (the file asked unless given); the path,
         or None."""
         tab, tb = self.tab, self.tab.time_box
@@ -638,7 +639,7 @@ class CameraTool:
             return
         (window, path), self.frames = self.frames, None
         tab, tb = self.tab, self.tab.time_box
-        ps = tb.positions()
+        ps = tb.played()
         snaps = [(self.tab.movie.snaps.get(p) or (None,) * 4)[3]
                  for p in ps]
         if any(s is None for s in snaps):

@@ -20,7 +20,7 @@ from ..tools.wallprofile import marks
 from ..plot.scalar import node_values
 from ..plot.styles import PlotStyle, cmap3d, norm_for
 from ..tools import births, fieldlines, revolve, vector3d as v3
-from ..tools.tracers import Field
+from ..tools.tracers import Field, colour_range
 from .. import labels
 
 
@@ -182,10 +182,11 @@ class Data3D(QtCore.QObject):
         self.ratio_q = self.ratio = None
         self._machine = None            # (key, parts) of the run
         self._field = None              # (key, Field)
+        self._last = None               # (quantity, vector, key): a movie
 
     def reset(self):
         self.q = self.comp = self.comp_q = self.ratio = self.ratio_q = None
-        self._machine = self._field = None
+        self._machine = self._field = self._last = None
 
     # ---------------------------------------------------------- vectors
     def want(self, tab):
@@ -477,8 +478,14 @@ class Data3D(QtCore.QObject):
             None if tiles is None else tiles["key"])
 
     def _vector(self, tab, s):
+        last, self._last = self._last, None
         if tab.vector_wanted is None or tab.vector_data is None or \
-                self.q is None or not self._ready():
+                self.q is None:
+            return
+        if not self._ready():           # a movie: the frame before until
+            if last is not None and last[0] is tab.vector_wanted:   # the
+                self._last = last       # toroidal part of this one comes
+                s.vector, s.vector_key = last[1], last[2]
             return
         args = tab._vector_args()
         if args is None:
@@ -499,17 +506,27 @@ class Data3D(QtCore.QObject):
             return
         unit = split_unit(self.q.description)[1] or ""
         name = labels.any_to_plain(split_unit(self.q.description)[0])
+        given = None if style.auto else (style.vmin, style.vmax)
+        log = style.scale == "log"      # the colour scale
+        movie = v.source is not None    # the tracers go on, frame to frame
+        if movie:                       # on the scale of the colour bar
+            lo, hi = colour_range(f, given, log)
+            f.set_scale(hi, lo if log else None)
         s.vector = dict(field=f, cmap=cmap3d(style),
                         transparent=style.mode == "alpha",
-                        range=None if style.auto else (style.vmin,
-                                                       style.vmax),
-                        log=style.scale == "log",   # the colour scale
+                        range=given, log=log, movie=movie,
+                        span=1.0 / tab.time_box.fps.value(),
                         label="Tracers: " + name + (
                             " (%s)" % labels.any_to_plain(unit) if unit
                             else ""))
+        if movie:                       # not the frame: the same tracers
+            key = (self.q.name, col, tab.quantity.vector_species.text(),
+                   key[-1], "movie")
         s.vector_key = (key, style.mode, style.mono, style.cmap,
-                        style.reverse, style.bw,
-                        style.auto, style.vmin, style.vmax, style.scale)
+                        style.reverse, style.bw, given, style.scale)
+        #   the automatic range shown in the options: not a change
+        if movie:
+            self._last = (tab.vector_wanted, s.vector, s.vector_key)
 
     def _grid(self, tab, v, col):
         """The vector with its toroidal component, gridded in (R, Z); the

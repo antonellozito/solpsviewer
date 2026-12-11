@@ -5,7 +5,8 @@ image of the figure without the field and the parts that follow it, and
 the pixels of the layers over the field (structure, grids, separatrices,
 masks...). Each frame then restores the image, draws the field, lays the
 kept layer pixels over it and draws what changes above (vectors, wall
-strip, chords, title, the colour bars)."""
+strip, chords, title, the colour bars); the tracers are blitted over
+it (plot/tracers2d)."""
 
 import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg, RendererAgg
@@ -35,6 +36,9 @@ class FastMixin:
         the figure, the colour bars of the plasma, vector and wall plots
         (the placeholders of empty slots are kept)."""
         ax, statics = self.ax, set(self._statics())
+        t = self.tracers2d              # moved by their own blits
+        if t is not None and t.live:
+            statics |= set(t.artists)
         inside = [a for a in (list(ax.collections) + list(ax.lines) +
                               list(ax.texts) + list(ax.patches) +
                               list(ax.images) + list(ax.artists) +
@@ -118,4 +122,6 @@ class FastMixin:
                     a.draw(renderer)
         if blit:
             canvas.blit(self.fig.bbox)
+            if self.tracers2d is not None:  # over the new frame
+                self.tracers2d.redrawn()
         return True

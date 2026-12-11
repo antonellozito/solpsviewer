@@ -185,26 +185,35 @@ class VectorMixin:
             self._texture(tri, nu, nw, st, box, None if self.mappable is
                           None else self.mappable.norm)
         if st.kind == "tracers":
-            self._tracers(tri, nu, nw, st)
+            self._tracers(tri, nu, nw, st, v)
 
-    def _tracers(self, tri, nu, nw, st):
+    def _tracers(self, tri, nu, nw, st, v):
         """The tracers over the extent of the data: the same ones again
-        for the same field and options (a zoom or pan), else new ones."""
-        key = (hash(np.asarray(nu).tobytes()), hash(np.asarray(nw).tobytes()),
-               st.tr_n, st.tr_tail, st.tr_size, st.tr_speed, st.tr_log,
+        for the same field and options (a zoom or pan), else new ones;
+        those of the frames of a movie (v from a movie file) kept from one
+        frame to the next."""
+        movie = getattr(v, "source", None) is not None
+        data = (hash(np.asarray(nu).tobytes()),
+                hash(np.asarray(nw).tobytes()))
+        mask = self.vector_mask
+        key = (st.tr_n, st.tr_tail, st.tr_size, st.tr_speed, st.tr_log,
                st.tr_born, st.tr_fade, tuple(map(tuple, st.seeds or ())),
                st.cmap, st.reverse, st.bw, st.scale,
-               None if st.auto else (st.vmin, st.vmax), theme.is_dark())
+               None if st.auto else (st.vmin, st.vmax), theme.is_dark(),
+               v.name, tuple(v.columns), tuple(v.ops), st.column,
+               None if mask is None else hash(np.asarray(mask).tobytes()),
+               id(self.run), movie) + (() if movie else data)
         t = self.tracers2d
         if t is None or t.key != key:
             if t is not None:
                 t.detach()
-            t = self.tracers2d = Tracers2D(self, key, tri, nu, nw, st,
-                                           self.full_extent(), cmap_for(st))
+            t = self.tracers2d = Tracers2D(self, key, st, cmap_for(st),
+                                           movie)
+        t.field(data, tri, nu, nw, self.full_extent())
         art = t.attach()
         self.field_artists += art
-        if t.heads is not None and st.color_by_magnitude:
-            self.mappable = t.heads
+        if t.valid and st.color_by_magnitude:
+            self.mappable = t.bar()
 
     def _texture(self, tri, nu, nw, st, box, norm=None):
         """The flow texture over the view: the field resampled on a grid

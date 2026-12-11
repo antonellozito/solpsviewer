@@ -199,9 +199,18 @@ class View3D(QtWidgets.QWidget):
         self._rescale()
         self.pl.render()
         img = np.ascontiguousarray(self.pl.screenshot(return_img=True))
+        self._img = img
         qi = QtGui.QImage(img.data, img.shape[1], img.shape[0],
                           3 * img.shape[1], QtGui.QImage.Format_RGB888)
         self.image.setPixmap(QtGui.QPixmap.fromImage(qi.copy()))
+
+    def grab(self):
+        """The view as shown: an RGB array (a frame of a movie file)."""
+        self.render()
+        if self.headless:
+            return self._img[..., :3]
+        return np.ascontiguousarray(np.asarray(self.pl.screenshot(
+            return_img=True))[..., :3])
 
     def mark(self, point):
         """A small red ball at point (x, y, z) (the first end of a line

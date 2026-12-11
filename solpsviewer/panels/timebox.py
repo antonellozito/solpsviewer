@@ -6,7 +6,7 @@ range, a rolling window, consecutive blocks of frames or the frames one
 window apart (phase), the standard deviation over a range, each minus a
 reference."""
 
-from ..qt import QtCore, QtWidgets, Qt, Signal
+from ..qt import QtCore, QtGui, QtWidgets, Qt, Signal
 
 MODES = [("One frame", "frame"), ("Mean over frames", "range"),
          ("Standard deviation over frames", "std"),
@@ -35,6 +35,39 @@ TRACING, MOVIES, BALANCES, IMAS, AUG = 1, 2, 3, 4, 5  # indices of the tabs
 PAGES = (TRACING, BALANCES, IMAS, AUG)  # tabs with a page of their own
 
 
+class MarkedSlider(QtWidgets.QSlider):
+    """A slider with short marks under its groove at the positions set
+    (None: no marks)."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.marks = None
+
+    def set_marks(self, marks):
+        self.marks = None if marks is None else list(marks)
+        self.update()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.marks or self.maximum() <= self.minimum():
+            return
+        opt = QtWidgets.QStyleOptionSlider()
+        self.initStyleOption(opt)
+        style = self.style()
+        handle = style.subControlRect(QtWidgets.QStyle.CC_Slider, opt,
+                                      QtWidgets.QStyle.SC_SliderHandle, self)
+        span = self.width() - handle.width()
+        painter = QtGui.QPainter(self)
+        painter.setPen(QtGui.QPen(self.palette().color(
+            QtGui.QPalette.Highlight), 1.5))
+        h = self.height()
+        for v in self.marks:
+            x = handle.width() / 2 + QtWidgets.QStyle.sliderPositionFromValue(
+                self.minimum(), self.maximum(), v, span)
+            painter.drawLine(QtCore.QPointF(x, h - 4), QtCore.QPointF(x, h))
+        painter.end()
+
+
 class FrameBox(QtWidgets.QWidget):
     """The frames of a plot: one frame, a mean or standard deviation over
     frames, minus a reference; the slider of the positions, Play; the
@@ -43,6 +76,8 @@ class FrameBox(QtWidgets.QWidget):
 
     frames_changed = Signal()       # frames of the plot
     save_movie = Signal()           # Save movie... pressed
+    movie_started = Signal(bool)    # Play from the first position played
+    #                                 (True: it is the one shown)
 
     def __init__(self, final=True, save=True, parent=None):
         super().__init__(parent)
@@ -54,6 +89,7 @@ class FrameBox(QtWidgets.QWidget):
         self.cancel = None      # shows the image of p; cancel: Pause
         self._cached = False    # playing the images
         self._silent = False    # the plot behind is of another position
+        self._first = None      # Play: the position shown first
         self.drawing = None     # position drawn into an image (not shown)
         self.buffering = False  # playing images still drawn: wait for them
         lay = QtWidgets.QVBoxLayout(self)
@@ -75,7 +111,7 @@ class FrameBox(QtWidgets.QWidget):
         for text, key in MINUS if final else MINUS[:-1]:
             self.minus.addItem(text, key)
         self.minus.setToolTip("Reference subtracted from what is shown")
-        self.slider = QtWidgets.QSlider(Qt.Horizontal)
+        self.slider = MarkedSlider(Qt.Horizontal)
         self.slider.setTracking(False)
         self.pos = QtWidgets.QSpinBox()
         self.pos.setKeyboardTracking(False)
@@ -92,6 +128,17 @@ class FrameBox(QtWidgets.QWidget):
         self.last = QtWidgets.QSpinBox()
         for s in (self.first, self.last):
             s.setKeyboardTracking(False)
+        self.play_from = QtWidgets.QSpinBox()   # the positions played
+        self.play_to = QtWidgets.QSpinBox()
+        self.play_every = QtWidgets.QSpinBox()
+        self.play_every.setMinimum(1)
+        for s in (self.play_from, self.play_to):     # all of them at first
+            s.setRange(1, 1)
+        for s in (self.play_from, self.play_to, self.play_every):
+            s.setKeyboardTracking(False)
+            s.setToolTip("Play, Save movie and the images kept in memory: "
+                         "only these positions (from, to, every k-th); "
+                         "the slider still reaches every one")
         self.window = QtWidgets.QSpinBox()
         self.window.setKeyboardTracking(False)
         self.window.setToolTip("Frames per window or block; phase: the "
@@ -129,14 +176,17 @@ class FrameBox(QtWidgets.QWidget):
         for w in (QtWidgets.QLabel("Window"), self.window, self.align):
             box.addWidget(w)
         self.save = QtWidgets.QPushButton("Save movie…")
-        self.save.setToolTip("All positions of the slider as a movie file "
-                             "(MP4, MOV, WebM, AVI with ffmpeg; animated "
-                             "GIF) at the frame rate set")
+        self.save.setToolTip("The positions played (Play frames) as a "
+                             "movie file (MP4, MOV, WebM, AVI with ffmpeg; "
+                             "animated GIF) at the frame rate set: the "
+                             "plot, or the 3D view when it is on")
         self.save.clicked.connect(lambda *_: self.save_movie.emit())
         self.save.setVisible(save)
         self.play_row = row(self.play, self.fps, self.loop, self.save,
                             QtWidgets.QWidget(), self.window_row,
                             stretch=(4,))
+        self.subset_row = row("Play frames", self.play_from, "to",
+                              self.play_to, "every", self.play_every)
         self._timer = QtCore.QTimer(self)
         self._timer.timeout.connect(self._tick)
         self.mode.currentIndexChanged.connect(lambda *_: self._layout())
@@ -155,6 +205,8 @@ class FrameBox(QtWidgets.QWidget):
         self._chase.timeout.connect(self._follow)
         for w in (self.first, self.last, self.window):
             w.valueChanged.connect(lambda *_: self._layout())
+        for w in (self.play_from, self.play_to, self.play_every):
+            w.valueChanged.connect(lambda *_: self._subset())
         self.align.currentIndexChanged.connect(lambda *_: self._layout())
         self.play.toggled.connect(self._play)
         self.fps.valueChanged.connect(
@@ -179,6 +231,12 @@ class FrameBox(QtWidgets.QWidget):
         self.window.blockSignals(True)
         self.window.setValue(min(5, max(nt, 1)))
         self.window.blockSignals(False)
+        for s, end in ((self.play_from, self.play_from.minimum()),
+                       (self.play_to, self.play_to.maximum()),
+                       (self.play_every, 1)):
+            s.blockSignals(True)        # new frames: all of them played
+            s.setValue(end)
+            s.blockSignals(False)
         self.play.setChecked(False)
         self._to_last = True                # the next layout shown
         self._layout(emit=False)
@@ -282,11 +340,29 @@ class FrameBox(QtWidgets.QWidget):
         self.frames_changed.emit()
 
     def positions(self):
-        """Slider positions shown by Play (the chords: Show all)."""
+        """Slider positions (the chords and profiles: Show all, the means
+        in time)."""
         if self.key() in RANGE:
             return [self.pos.value()]
         lo, hi = self._span()
         return list(range(lo, hi + 1))
+
+    def played(self):
+        """The positions Play shows, Save movie writes and whose images
+        are kept: those of Play frames (from, to, every k-th)."""
+        if self.key() in RANGE:
+            return [self.pos.value()]
+        lo, hi = self._span()
+        a, b = sorted((self.play_from.value(), self.play_to.value()))
+        a, b = max(a, lo), min(b, max(hi, lo))
+        return list(range(a, b + 1, self.play_every.value())) or [lo]
+
+    def _subset(self):
+        """Play frames changed: the marks on the slider (none when every
+        position is played)."""
+        ps = self.played()
+        self.slider.set_marks(None if self.key() in RANGE or
+                              ps == self.positions() else ps)
 
     def time_text(self, f=None):
         """Frames and times of the current position."""
@@ -319,6 +395,25 @@ class FrameBox(QtWidgets.QWidget):
         self.pos.setValue(p)
 
     # ---------------------------------------------------------- widgets
+    def _subset_range(self, lo, hi):
+        """Play frames over the positions lo to hi: an end that was at the
+        end of the positions before stays there (all of them played until
+        set otherwise)."""
+        f, t, e = self.play_from, self.play_to, self.play_every
+        at_lo = f.value() <= f.minimum()
+        at_hi = t.value() >= t.maximum()
+        for w in (f, t, e):
+            w.blockSignals(True)
+        f.setRange(lo, hi)
+        t.setRange(lo, hi)
+        e.setRange(1, max(hi - lo, 1))
+        if at_lo:
+            f.setValue(lo)
+        if at_hi:
+            t.setValue(hi)
+        for w in (f, t, e):
+            w.blockSignals(False)
+
     def _layout(self, emit=True):
         active = self.active()
         key = self.key()
@@ -335,6 +430,8 @@ class FrameBox(QtWidgets.QWidget):
                 w.blockSignals(True)
                 w.setRange(lo, hi)
                 w.blockSignals(False)
+            self._subset_range(lo, hi)
+            self.subset_row.setVisible(key not in RANGE)
             self.pos.blockSignals(True)
             self.pos.setValue(hi if getattr(self, "_to_last", False) else
                               min(max(self.pos.value(), lo), hi))
@@ -343,9 +440,12 @@ class FrameBox(QtWidgets.QWidget):
             self.slider.blockSignals(True)
             self.slider.setValue(self.pos.value())
             self.slider.blockSignals(False)
-            self.pos.setPrefix({"batch": "block ", "phase": "phase "}.get(
-                key, "frame "))
+            prefix = {"batch": "block ", "phase": "phase "}.get(key,
+                                                                "frame ")
+            for w in (self.pos, self.play_from, self.play_to):
+                w.setPrefix(prefix)
             self._tip()
+            self._subset()
         if emit and active:
             self.frames_changed.emit()
 
@@ -398,13 +498,24 @@ class FrameBox(QtWidgets.QWidget):
         if self.active():
             self.frames_changed.emit()
 
-    def next_position(self):
-        """Position after the current one (None at the end, no loop)."""
-        lo, hi = self._span()
-        p = self.pos.value() + 1
-        if p > hi:
-            return lo if self.loop.isChecked() else None
-        return p
+    def play_start(self):
+        """Position Play starts from: the one shown if it is played and
+        not the last one played, else the next one played, else the first
+        one played (the movie again from its start)."""
+        ps, p = self.played(), self.pos.value()
+        if p in ps[:-1]:
+            return p
+        return next((x for x in ps if x > p), ps[0])
+
+    def next_position(self, p=None):
+        """Position played after p (default the current one; None at the
+        end, no loop)."""
+        ps = self.played()
+        p = self.pos.value() if p is None else p
+        q = next((x for x in ps if x > p), None)
+        if q is None:
+            return ps[0] if self.loop.isChecked() else None
+        return q
 
     def _play(self, on):
         """Play: the images of the positions drawn first (prepare), then
@@ -412,6 +523,10 @@ class FrameBox(QtWidgets.QWidget):
         position shown drawn again."""
         self.play.setText("Pause" if on else "Play")
         if on:
+            first = self.play_start()
+            self._first = first if first != self.pos.value() else None
+            if first == self.played()[0]:
+                self.movie_started.emit(self._first is None)
             ready = self.prepare() if self.prepare else False
             if ready is None:           # start() once drawn
                 self.play.setText("Preparing…")
@@ -420,7 +535,7 @@ class FrameBox(QtWidgets.QWidget):
                 self._timer.start()
         else:
             self._timer.stop()
-            self._cached = False
+            self._cached, self._first = False, None
             if self.cancel:
                 self.cancel()
             if self._silent:
@@ -449,12 +564,13 @@ class FrameBox(QtWidgets.QWidget):
         self._silent = silent
 
     def _tick(self):
-        p = self.next_position()
+        p = self.next_position() if self._first is None else self._first
         if self._cached:
             if p is None:
                 self.play.setChecked(False)
             elif self.show_frame and self.show_frame(p):
                 self.jump(p)
+                self._first = None
             elif not self.buffering:    # no image: as the frames come
                 self._cached = False
             return                      # buffering: its image comes
@@ -463,6 +579,7 @@ class FrameBox(QtWidgets.QWidget):
         if p is None:
             self.play.setChecked(False)
         else:
+            self._first = None
             self.pos.setValue(p)
 
 

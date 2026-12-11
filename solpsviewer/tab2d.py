@@ -112,12 +112,15 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
         self.time_box.source_changed.connect(self._source_changed)
         self.time_box.frames_changed.connect(self._frames_moved)
         self._moving = False            # only the frames changed
-        self.time_box.ready = self._shown
+        self.time_box.ready = lambda: self._shown() and \
+            self.mode3d.caught_up()     # the 3D view too
         self.movie = MovieFrames(self)      # drawn before playing
+        self.plot.frame_span = lambda: 1.0 / self.time_box.fps.value()
         self.time_box.prepare = self.movie.prepare
         self.time_box.show_frame = self.movie.show
         self.time_box.cancel = self.movie.cancel
         self.time_box.save_movie.connect(lambda: self.movie.save())
+        self.time_box.movie_started.connect(self._movie_started)
         self.final_quantities, self.movie_quantities = [], []
         self._tab, self._tab_plot = 0, {}   # the tab open, what each plots
         self._page_plot = {}            # page -> what it shows on the plot
@@ -1390,10 +1393,19 @@ class Tab2D(TabOutput, QtWidgets.QWidget):
                 "HOST": socket.gethostname().split(".")[0],
                 "TIME": "%.6g" % t}
 
+    def _movie_started(self, now):
+        """Play from the first position played: the tracers (2D, 3D) in a
+        steady state of its frame (now: it is the one shown), as if it
+        had lasted, then following the movie."""
+        if self.plot.tracers2d is not None:
+            self.plot.tracers2d.restart(now)
+        self.mode3d.restart_tracers(now)
+
     def _frames_moved(self):
         """Another position of the movie: once its frames are here, only
         what changes is drawn again (Plot2D.fast_draw)."""
         self._moving = True
+        self.mode3d.follow()            # its own data asked for at once
         self._fetch()
         self.flow.follow()
 

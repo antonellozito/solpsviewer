@@ -71,6 +71,7 @@ class Mode3D(QtCore.QObject):
         self.data.changed.connect(self.follow)
         self.view = None
         self.last = None                # plasma, vector, wall: chosen last
+        self.drawn = None               # the frames of the scene drawn
         self.band_run = None            # (run, triangles) of the band
         self._missing = False           # no line for the tracers, said
         self.drawing = False            # the 2D plot shown to draw a line
@@ -287,9 +288,38 @@ class Mode3D(QtCore.QObject):
         return g.band_values()
 
     def follow(self):
-        """What the tab shows changed: the scene follows (soon)."""
-        if self.on():
+        """What the tab shows changed: the scene follows (soon; while a
+        movie plays at the latest FOLLOW_MS after the first change, not
+        put off by the next frames); what the toroidal component of the
+        vector needs asked for at once."""
+        if not self.on():
+            return
+        self.data.want(self.tab)
+        if not (self._follow.isActive() and
+                self.tab.time_box.play.isChecked()):
             self._follow.start()
+
+    def _frames(self):
+        """The quantities the tab shows (plasma, vector) with their
+        frames."""
+        tab = self.tab
+        return tuple(None if q is None else (q.name, tab._source(q))
+                     for q in (tab.wanted, tab.vector_wanted))
+
+    def restart_tracers(self, now):
+        """A movie starts: the 3D tracers in a steady state of its first
+        frame (Scene3D.restart)."""
+        if self.on() and self.view is not None:
+            self.view.scene.restart(now)
+            if now:
+                self.view.render()
+
+    def caught_up(self):
+        """The scene shows the frames the tab shows (a movie goes on to
+        the next position only then): always without the 3D view."""
+        if not self.on() or self.view is None:
+            return True
+        return self.drawn == self._frames()
 
     def sector(self):
         a, b = self.options.view.sector()
@@ -308,7 +338,9 @@ class Mode3D(QtCore.QObject):
     def draw(self):
         """The scene of what the tab shows now."""
         tab = self.tab
-        self.data.want(tab)
+        ready = self.data.want(tab)     # the toroidal part, the 2D data:
+        self.drawn = self._frames() if ready and \
+            tab._shown() else None      # of the frames shown
         snap = self.data.snapshot(tab)
         device = snap.device
         if device is not None:          # its groups (coils) before the

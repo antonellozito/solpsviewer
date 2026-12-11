@@ -118,6 +118,7 @@ class Scene3D:
         self.smooth = True
         self.text = (0.0, 0.0, 0.0)     # colour of the bar texts
         self.tracers = None
+        self.fresh = False              # settle in the next frame's field
         self.tracer_opts = dict(n=5000, tail=10, size=1.5, speed=1.0,
                                 log=True, born="quantity", fade=True)
         self.rng = np.random.default_rng(7)
@@ -231,6 +232,10 @@ class Scene3D:
             if self.keys.get(part) != key:
                 self.keys[part] = key
                 build(snap, p0, p1)
+        v = snap.vector
+        if v is not None and v.get("movie") and self.tracers is not None \
+                and v["field"] is not self.tracers.target:
+            self._frame(v)              # another frame of the movie
 
     def _ends(self, p0, p1):
         return (p0,) if revolve.full(p0, p1) else (p0, p1)
@@ -677,6 +682,7 @@ class Scene3D:
             else None
         if o["born"] in births.LINES and not lines:
             return                      # no such line: no tracers
+        self.fresh = False              # made warm: steady already
         tr = self.tracers = Tracers(f, int(o["n"]), int(o["tail"]), p0, p1,
                                     self.rng, self.zcut,
                                     births.weight(o["born"]),
@@ -685,7 +691,8 @@ class Scene3D:
                                     v["range"][0] if v["range"] else 0.0,
                                     self.clim[0] if v["log"] else None,
                                     volume=o["born"] == "random",
-                                    allowed=self._allowed(s.device))
+                                    allowed=self._allowed(s.device),
+                                    movie=bool(v.get("movie")))
         tr.warm_up(self.vref(), o["log"])     # no transient on screen
         n, t = tr.n, tr.tail
         idx = (np.arange(t)[None, :] * n + np.arange(n)[:, None])
@@ -703,6 +710,20 @@ class Scene3D:
                  render_points_as_spheres=True, point_size=7.0 * size,
                  show_scalar_bar=True,
                  scalar_bar_args=self.bar(v["label"]))
+
+    def _frame(self, v):
+        """The tracers go on towards the field of another frame (blended
+        over the time a frame is shown), the colours in its range."""
+        f = v["field"]
+        self.clim = self._clim(f, v["range"], v["log"])
+        if self.fresh:                  # a movie starts at this frame
+            self.fresh = False
+            self.tracers.settle_in(f, self.vref(), self.tracer_opts["log"])
+        else:
+            self.tracers.go_to(f, v.get("span", 0.0))
+        a = self.actors.get("t:heads")
+        if a is not None:
+            a[0].mapper.scalar_range = self.clim
 
     @staticmethod
     def _allowed(device):
@@ -734,9 +755,10 @@ class Scene3D:
         return (np.clip(c, 0, 1) * 255).astype(np.uint8)
 
     def step(self, dt):
-        """Move the tracers by dt seconds; True if there are any."""
+        """Move the tracers by dt seconds; True if there are any (none
+        while the scene is built again without a vector: they wait)."""
         tr = self.tracers
-        if tr is None:
+        if tr is None or self.snap is None or self.snap.vector is None:
             return False
         tr.step(dt, self.vref(), self.tracer_opts["log"])
         self.tails.points = tr.hist.reshape(-1, 3)
@@ -744,6 +766,19 @@ class Scene3D:
         self.heads.points = tr.hist[0].copy()
         self.heads.point_data["speed"] = np.maximum(tr.mag, 1e-300)
         return True
+
+    def restart(self, now):
+        """A movie starts at its first position: the tracers in a steady
+        state of its frame, now (it is the frame shown) or when it is
+        drawn."""
+        tr = self.tracers
+        if tr is None or not tr.movie or self.snap is None or \
+                self.snap.vector is None:
+            return
+        self.fresh = not now
+        if now:
+            tr.settle_in(tr.target, self.vref(), self.tracer_opts["log"])
+            self.step(0.0)
 
     def rebuild_tracers(self):
         if self.snap is not None:

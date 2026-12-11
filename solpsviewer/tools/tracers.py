@@ -17,7 +17,9 @@ UP_STEP = 0.2           # steps back up the flow, placing a tracer (s)
 class Field:
     """(vR, vZ, vphi) on the grid xs, ys (nan outside), with the 98th
     percentile v98 and the lowest magnitude shown vmin of the speed;
-    valid: not zero everywhere."""
+    valid: not zero everywhere. Its scale (top, bottom: v98 and vmin
+    unless set_scale gave those of a colour bar) is the reference of the
+    speed shown and of the level of a magnitude (births, fading)."""
 
     def __init__(self, xs, ys, fields):
         self.xs, self.ys, self.f = xs, ys, fields
@@ -30,35 +32,62 @@ class Field:
         self.vmin = max(float(good.min()) if good.size else 1.0,
                         1e-3 * self.v98)
         self.size = max(xs[-1] - xs[0], ys[-1] - ys[0])
+        self.top, self.bottom = self.v98, self.vmin
+
+    def set_scale(self, top, bottom=None):
+        """The scale of the speeds and levels: from bottom (None: vmin, at
+        most a thousandth of top) to top (a colour bar set by hand)."""
+        self.top = float(top) if top > 0 else self.v98
+        b = self.vmin if bottom is None or not bottom > 0 else float(bottom)
+        self.bottom = b if b < self.top else 1e-3 * self.top
 
     def at(self, r, z):
         return v3.bilinear(self.xs, self.ys, self.f, r, z)
 
     def shown(self, mag, log):
         """Speed shown per unit of the reference speed: the magnitude over
-        v98 (true), or its logarithm between vmin and v98 (log), at most
-        1.5."""
+        top (true), or its logarithm between bottom and top (log), at
+        most 1.5."""
         mag = np.where(np.isfinite(mag), mag, 0.0)
+        top, bottom = self.top, self.bottom
         if log:                         # one magnitude: all at full speed
-            span = np.log(self.v98 / self.vmin) if self.v98 > self.vmin \
-                else 0.0
+            span = np.log(top / bottom) if top > bottom else 0.0
             if not span > 0:
                 return np.where(mag > 0, 1.0, 0.05)
-            return np.clip(np.log(np.maximum(mag, self.vmin) / self.vmin)
+            return np.clip(np.log(np.maximum(mag, bottom) / bottom)
                            / span, 0.05, 1.5)
-        return np.clip(mag / self.v98, 0.0, 1.5)
+        return np.clip(mag / top, 0.0, 1.5)
 
-    def level(self, mag, low=None):
-        """Place of the magnitude on the colour scale, 0 to 1 (1 from v98
-        up): |v|/v98 on a linear scale (low None), log(|v|/low)/
-        log(v98/low) on a log one, low the bottom of the colour bar."""
+    def level(self, mag, low=None, top=None):
+        """Place of the magnitude on the colour scale, 0 to 1 (1 from top
+        up, default the top of the scale): |v|/top on a linear scale (low
+        None), log(|v|/low)/log(top/low) on a log one, low the bottom of
+        the colour bar."""
         mag = np.where(np.isfinite(mag), mag, 0.0)
+        top = self.top if top is None else top
         if low is None:
-            return np.clip(mag / self.v98, 0.0, 1.0)
-        if not 0 < low < self.v98:
+            return np.clip(mag / top, 0.0, 1.0)
+        if not 0 < low < top:
             return np.where(mag >= low, 1.0, 0.0)
         return np.clip(np.log(np.maximum(mag, low) / low) /
-                       np.log(self.v98 / low), 0.0, 1.0)
+                       np.log(top / low), 0.0, 1.0)
+
+    def quota(self, weight, low=None):
+        """Share of the births kept in a movie: the mean of level^weight
+        over the field on its scale, over that on the field's own
+        automatic colour range (v98, from vmin on a log scale), at most 1;
+        1 with an automatic colour range or births not weighted."""
+        if weight <= 0 or (self.top == self.v98 and low in (None,
+                                                            self.vmin)):
+            return 1.0
+        m = self._mag[np.isfinite(self._mag) & (self._mag > 0)]
+        if not m.size:
+            return 1.0
+        own = np.mean(self.level(m, None if low is None else self.vmin,
+                                 self.v98) ** weight)
+        if not own > 0:
+            return 1.0
+        return float(min(1.0, np.mean(self.level(m, low) ** weight) / own))
 
     def at_least(self, r, z, floor):
         """Where the magnitude at the points is at least floor."""
@@ -106,6 +135,25 @@ class Field:
         return out[:n]
 
 
+def blend(a, b, t):
+    """The field t of the way from Field a to Field b (0: a, 1: b; on the
+    same grid, else b from half way): the components, v98, vmin and the
+    scale linear in t."""
+    if t <= 0 or b is None or b is a:
+        return a
+    if t >= 1 or a.f[0].shape != b.f[0].shape:
+        return b if t >= 0.5 or a.f[0].shape != b.f[0].shape else a
+    f = Field.__new__(Field)
+    f.xs, f.ys, f.size = a.xs, a.ys, a.size
+    f.f = tuple((1.0 - t) * x + t * y for x, y in zip(a.f, b.f))
+    with np.errstate(over="ignore", invalid="ignore"):
+        f._mag = np.sqrt(sum(x * x for x in f.f))
+    f.valid = a.valid or b.valid
+    for k in ("v98", "vmin", "top", "bottom"):
+        setattr(f, k, (1.0 - t) * getattr(a, k) + t * getattr(b, k))
+    return f
+
+
 def colour_range(f, given, log):
     """Colour range of the tracers of Field f: given, else up to the 98th
     percentile of the speed, from its lowest shown (log) or zero."""
@@ -133,7 +181,7 @@ class Tracers:
     def __init__(self, field, n, tail, phi0, phi1, rng=None,
                  zlim=(None, None), weight=0.0, fade=0.0, lines=None,
                  vref=1.0, log=True, floor=0.0, low=None, volume=False,
-                 allowed=None):
+                 allowed=None, movie=False):
         self.field, self.n, self.tail = field, n, max(int(tail), 2)
         self.phi0, self.phi1 = phi0, phi1
         self.zlim = zlim                # heights kept (vertical cut)
@@ -152,11 +200,48 @@ class Tracers:
             np.ones(n)
         self.mag = np.zeros(n)
         self.hist = np.zeros((self.tail, n, 3))
+        self.movie = movie              # births by the quota of the field
+        self.ghost = np.zeros(n, bool)  # a birth not kept: hidden a while
+        self.rate = FRAME / np.mean(LIFE)   # share of those shown dying
+        #                                     at a step (of FRAME)
+        self.q = field.quota(weight, low) if movie else 1.0
+        self.source = self.target = field   # blended from, towards
+        self.t, self.span = 1.0, 0.0
         self.respawn(np.arange(n), spread_age=True)
+
+    def set_field(self, field):
+        """Another field (a frame of a movie): the tracers go on from
+        where they are, those now outside it or below the floor born
+        again at the next step; the births kept by its quota; the bottom
+        of a log colour scale that of the field."""
+        self.field = field
+        if self.low is not None:
+            self.low = field.bottom
+        if self.movie:
+            self.q = field.quota(self.weight, self.low)
+
+    def go_to(self, field, span=0.0):
+        """Towards the field of another frame, blended from the field of
+        now over span seconds of their steps (0: at once)."""
+        if field is None or field is self.target:
+            return
+        self.source, self.target = self.field, field
+        self.t, self.span = 0.0, max(float(span), 0.0)
+        if self.span <= 0.0:
+            self.t = 1.0
+            self.set_field(field)
 
     def respawn(self, idx, spread_age=False):
         if not len(idx):
             return
+        if self.movie:                  # births not kept: hidden, tried
+            keep = self.rng.random(len(idx)) < self.q   # again as often
+            gone, idx = idx[~keep], idx[keep]           # as those shown
+            self.ghost[gone], self.ghost[idx] = True, False     # die
+            self.r[gone] = self.z[gone] = np.nan
+            self.hist[:, gone, :] = np.nan
+            if not len(idx):
+                return
         p = self.field.sample(len(idx), self.rng, self.zlim, self.weight,
                               self.lines, self.floor, self.low,
                               self.volume)
@@ -195,6 +280,18 @@ class Tracers:
             return 1.0
         s = np.maximum(self.field.level(mag, self.low), 1e-12)
         return np.clip(s ** -self.fade, 1.0, AGING_MAX)
+
+    def settle_in(self, field, vref, log):
+        """A steady state of field (a movie starting at its frame): the
+        field taken at once, all born again in it and moved for the
+        longest lifetime, as when they are made."""
+        self.source = self.target = field
+        self.t, self.span = 1.0, 0.0
+        self.set_field(field)
+        self.ghost[:] = False
+        self.rate = FRAME / np.mean(LIFE)
+        self.respawn(np.arange(self.n), spread_age=True)
+        self.warm_up(vref, log)
 
     def warm_up(self, vref, log):
         """Moved frame by frame for the longest lifetime: shown from the
@@ -249,8 +346,12 @@ class Tracers:
         self.r[idx], self.z[idx], self.phi[idx] = r, z, cross + turn
 
     def step(self, dt, vref, log):
-        """Move them by dt seconds (reference speed vref in m/s)."""
+        """Move them by dt seconds (reference speed vref in m/s), the
+        field blended on towards that of the last frame."""
         self.vref, self.log = vref, log
+        if self.t < 1.0:
+            self.t = min(1.0, self.t + dt / self.span)
+            self.set_field(blend(self.source, self.target, self.t))
         self.r, self.z, self.phi, mag2, ok = self._move(self.r, self.z,
                                                         self.phi, dt)
         self.mag = mag2
@@ -273,6 +374,14 @@ class Tracers:
                                                     self.phi))
         if self.allowed is not None:    # moved behind the vessel
             out |= ~self.allowed(self.hist[0])
+        if self.movie:                  # hidden ones: tried again at the
+            shown = ~self.ghost         # rate those shown die (about q n
+            if shown.any():             # shown in a steady frame)
+                rate = (out & shown).sum() / shown.sum() * FRAME / dt \
+                    if dt > 0 else self.rate
+                self.rate += 0.05 * (rate - self.rate)
+            out = np.where(self.ghost, self.rng.random(self.n) <
+                           self.rate * dt / FRAME, out)
         self.respawn(np.flatnonzero(out))
 
     def edges(self):

@@ -77,6 +77,8 @@ class Plot2D(ScalarMixin, VectorMixin, LayerMixin, TextMixin, MaskMixin,
         self.vector_zero = False    # the vector plot zero in every cell
         self.vector_mask = None     # its cells shown (its own regions)
         self.tracers2d = None       # its tracers (kept on zoom and pan)
+        self.frame_span = lambda: 0.0   # s a movie frame is shown (the
+        #                                 tracers blended over it)
         self.mask = None            # the cells shown of the plasma plot
         self.data = None
         self.style = PlotStyle()
